@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
+
 import pg from 'pg';
+
+import { type ConfigBanco, ehSupabase } from './config.js';
 
 // Conexão com o PostgreSQL e criação das tabelas.
 //
@@ -14,17 +18,34 @@ pg.types.setTypeParser(TIPO_DATE, (valor) => valor);
 // banco em memória dos testes (pg-mem) atendem a esta interface.
 export type Banco = Pick<pg.Pool, 'query'>;
 
-export function criarPool(databaseUrl: string): pg.Pool {
-  // O Supabase exige conexão criptografada; o Postgres local, não.
-  const ssl = databaseUrl.includes('supabase.co') || databaseUrl.includes('supabase.com')
-    ? { rejectUnauthorized: false }
-    : undefined;
-  return new pg.Pool({ connectionString: databaseUrl, ssl });
+// Conexão criptografada (TLS) com o banco:
+// * com o certificado da autoridade (DATABASE_SSL_CA), a identidade do
+//   servidor é conferida, o que protege contra interceptação;
+// * Supabase sem o certificado: o canal é criptografado, mas a identidade não
+//   é conferida (o servidor avisa ao iniciar);
+// * Postgres local (Docker): sem TLS, pois o tráfego não sai do computador.
+export function opcoesSsl(url: string, certificadoCa?: string | Buffer): pg.PoolConfig['ssl'] {
+  if (certificadoCa) return { ca: certificadoCa, rejectUnauthorized: true };
+  if (ehSupabase(url)) return { rejectUnauthorized: false };
+  return undefined;
 }
 
-// Mesmas tabelas do SQLite do aplicativo (Etapa 4), agora no servidor.
-// As restrições CHECK repetem no banco as regras de validação da API.
+export function criarPool(config: ConfigBanco): pg.Pool {
+  const ca = config.certificadoCa ? readFileSync(config.certificadoCa) : undefined;
+  return new pg.Pool({ connectionString: config.url, ssl: opcoesSsl(config.url, ca) });
+}
+
+// Mesmas tabelas do SQLite do aplicativo (Etapa 4), agora no servidor, mais
+// a tabela de usuários (Etapa 8). As restrições CHECK repetem no banco as
+// regras de validação da API.
 export const ESQUEMA = `
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id         SERIAL PRIMARY KEY,
+    nome       TEXT NOT NULL,
+    email      TEXT NOT NULL UNIQUE,
+    senha_hash TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS talhoes (
     id      SERIAL PRIMARY KEY,
     nome    TEXT             NOT NULL,

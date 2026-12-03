@@ -1,41 +1,24 @@
 import { HttpError } from './erros.js';
 
-// Validação dos dados recebidos pela API.
+// Validação dos dados recebidos pela API (parte comum a todas as rotas).
 //
 // O aplicativo já valida os formulários, mas o servidor não pode confiar
-// no cliente: toda entrada é conferida aqui antes de chegar ao banco.
-
-export const STATUS_TALHAO = ['feito', 'pendente', 'agendado'] as const;
-export const TIPOS_INSUMO = ['defensivo', 'fertilizante', 'outro'] as const;
+// no cliente: toda entrada é conferida antes de chegar ao banco. As regras de
+// cada recurso ficam na pasta dele (talhoes/validacao.ts,
+// registros/validacao.ts, auth/validacao.ts); aqui ficam as ferramentas
+// usadas por todas.
 
 const TAMANHO_MAXIMO = 120;
-const TAMANHO_MAXIMO_OBSERVACOES = 1000;
-
-export interface TalhaoEntrada {
-  nome: string;
-  cultura: string;
-  areaHa: number;
-  estagio: string;
-  pivo: string;
-  status: (typeof STATUS_TALHAO)[number];
-}
-
-export interface RegistroEntrada {
-  talhaoId: number;
-  insumo: string;
-  tipo: (typeof TIPOS_INSUMO)[number];
-  data: string;
-  quantidade: string;
-  responsavel: string;
-  observacoes: string;
-}
 
 // Acumula os problemas de cada campo para devolver todos de uma vez, e não
 // só o primeiro.
-class Validador {
+export class Validador {
   readonly erros: Record<string, string> = {};
+  private readonly corpo: Record<string, unknown>;
 
-  constructor(private readonly corpo: Record<string, unknown>) {}
+  constructor(corpo: unknown) {
+    this.corpo = objeto(corpo);
+  }
 
   texto(campo: string, rotulo: string, opcoes: { obrigatorio: boolean; maximo?: number }): string {
     const valor = this.corpo[campo];
@@ -56,6 +39,30 @@ class Validador {
       this.erros[campo] = `${capitalizar(rotulo)} deve ter no máximo ${maximo} caracteres.`;
     }
     return limpo;
+  }
+
+  // E-mail em letras minúsculas, sem espaços nas pontas.
+  email(campo: string, rotulo: string): string {
+    const valor = this.texto(campo, rotulo, { obrigatorio: true, maximo: 254 }).toLowerCase();
+    if (!this.erros[campo] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
+      this.erros[campo] = `${capitalizar(rotulo)} inválido.`;
+    }
+    return valor;
+  }
+
+  // Senha: diferente dos outros textos, não perde os espaços das pontas.
+  senha(campo: string, rotulo: string, opcoes: { minimo?: number } = {}): string {
+    const valor = this.corpo[campo];
+    if (typeof valor !== 'string' || valor.length === 0) {
+      this.erros[campo] = `Informe ${rotulo}.`;
+      return '';
+    }
+    if (valor.length > 200) {
+      this.erros[campo] = `${capitalizar(rotulo)} deve ter no máximo 200 caracteres.`;
+    } else if (opcoes.minimo && valor.length < opcoes.minimo) {
+      this.erros[campo] = `${capitalizar(rotulo)} deve ter ao menos ${opcoes.minimo} caracteres.`;
+    }
+    return valor;
   }
 
   opcao<T extends string>(campo: string, rotulo: string, validas: readonly T[]): T {
@@ -97,38 +104,6 @@ class Validador {
       throw new HttpError(400, 'Dados inválidos. Revise os campos informados.', this.erros);
     }
   }
-}
-
-export function validarTalhao(corpo: unknown): TalhaoEntrada {
-  const v = new Validador(objeto(corpo));
-  const talhao: TalhaoEntrada = {
-    nome: v.texto('nome', 'o nome do talhão', { obrigatorio: true }),
-    cultura: v.texto('cultura', 'a cultura plantada', { obrigatorio: true }),
-    areaHa: v.numeroPositivo('areaHa', 'a área'),
-    estagio: v.texto('estagio', 'o estágio', { obrigatorio: false }),
-    pivo: v.texto('pivo', 'o pivô', { obrigatorio: false }),
-    status: v.opcao('status', 'o status', STATUS_TALHAO),
-  };
-  v.concluir();
-  return talhao;
-}
-
-export function validarRegistro(corpo: unknown): RegistroEntrada {
-  const v = new Validador(objeto(corpo));
-  const registro: RegistroEntrada = {
-    talhaoId: v.idInteiro('talhaoId', 'o talhão da aplicação'),
-    insumo: v.texto('insumo', 'o produto aplicado', { obrigatorio: true }),
-    tipo: v.opcao('tipo', 'o tipo de insumo', TIPOS_INSUMO),
-    data: v.data('data', 'a data da aplicação'),
-    quantidade: v.texto('quantidade', 'a quantidade aplicada', { obrigatorio: true }),
-    responsavel: v.texto('responsavel', 'o responsável', { obrigatorio: false }),
-    observacoes: v.texto('observacoes', 'as observações', {
-      obrigatorio: false,
-      maximo: TAMANHO_MAXIMO_OBSERVACOES,
-    }),
-  };
-  v.concluir();
-  return registro;
 }
 
 // Converte o `:id` da URL em número, rejeitando valores como "abc" ou "1.5".

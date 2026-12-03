@@ -1,0 +1,6 @@
+# adb shell dumpsys alarm | grep -A3 com.plotter.plotter
+# Capturado em 23/11/2026 08:55 logo após ativar os lembretes (aplicação agendada para 25/11/2026).
+
+    RTC_WAKEUP #97: Alarm{d568452 type 0 origWhen 1795600800000 whenElapsed 339287881 com.plotter.plotter}
+      tag=*walarm*:com.plotter.plotter/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver
+      type=RTC_WAKEUP origWhen=2026-11-25 07:00:00.000 window=+1h0m0s0ms repeatInterval=0 count=0 flags=0x20

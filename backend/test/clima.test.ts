@@ -1,9 +1,9 @@
-import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { criarApp } from '../src/app.js';
-import { ServicoClima, type ConfigClima } from '../src/clima.js';
+import { ServicoClima, type ConfigClima } from '../src/clima/servico.js';
 import type { Banco } from '../src/db.js';
+import { clienteAutenticado, CONFIG_TOKEN } from './apoio.js';
 
 // Testes da integração com o OpenWeatherMap (Etapa 6). O serviço externo é
 // substituído por um `fetch` falso, então os testes não usam a internet nem
@@ -68,7 +68,7 @@ function criar(
 ) {
   const fetchFalso = vi.fn(buscar as unknown as typeof fetch);
   const clima = new ServicoClima(opcoes.config ?? config, fetchFalso, opcoes.agora);
-  return { app: criarApp(bancoNaoUsado, { clima }), fetchFalso };
+  return { app: clienteAutenticado(criarApp(bancoNaoUsado, { token: CONFIG_TOKEN, clima })), fetchFalso };
 }
 
 afterEach(() => {
@@ -81,7 +81,7 @@ describe('GET /clima/previsao', () => {
       agora: () => Date.parse('2026-11-13T05:00:00Z'),
     });
 
-    const res = await request(app).get('/clima/previsao').expect(200);
+    const res = await app.get('/clima/previsao').expect(200);
 
     // Requisição enviada ao serviço externo.
     const url = fetchFalso.mock.calls[0][0] as URL;
@@ -144,7 +144,7 @@ describe('GET /clima/previsao', () => {
     };
     const { app } = criar(async () => respostaJson(chuvoso));
 
-    const res = await request(app).get('/clima/previsao').expect(200);
+    const res = await app.get('/clima/previsao').expect(200);
     expect(res.body.dias[0]).toMatchObject({
       descricao: 'Chuva moderada',
       chuvaMm: 16,
@@ -159,20 +159,20 @@ describe('GET /clima/previsao', () => {
       agora: () => agora,
     });
 
-    await request(app).get('/clima/previsao').expect(200);
+    await app.get('/clima/previsao').expect(200);
     agora += 29 * 60 * 1000;
-    await request(app).get('/clima/previsao').expect(200);
+    await app.get('/clima/previsao').expect(200);
     expect(fetchFalso).toHaveBeenCalledTimes(1);
 
     agora += 2 * 60 * 1000;
-    await request(app).get('/clima/previsao').expect(200);
+    await app.get('/clima/previsao').expect(200);
     expect(fetchFalso).toHaveBeenCalledTimes(2);
   });
 
   it('devolve lista vazia quando o serviço não tem previsão (ausência de dados)', async () => {
     const { app } = criar(async () => respostaJson({ cod: '200', cnt: 0, list: [], city: {} }));
 
-    const res = await request(app).get('/clima/previsao').expect(200);
+    const res = await app.get('/clima/previsao').expect(200);
     expect(res.body.dias).toEqual([]);
     expect(res.body.local).toBe('Fazenda');
   });
@@ -184,7 +184,7 @@ describe('falhas do serviço externo', () => {
       config: { latitude: -17.79, longitude: -50.92 },
     });
 
-    const res = await request(app).get('/clima/previsao').expect(503);
+    const res = await app.get('/clima/previsao').expect(503);
     expect(res.body.erro).toBe('A previsão do tempo ainda não foi configurada no servidor.');
     expect(fetchFalso).not.toHaveBeenCalled();
   });
@@ -193,14 +193,14 @@ describe('falhas do serviço externo', () => {
     const { app } = criar(async () => respostaJson(respostaOpenWeather), {
       config: { apiKey: CHAVE, latitude: Number.NaN, longitude: -50.92 },
     });
-    await request(app).get('/clima/previsao').expect(503);
+    await app.get('/clima/previsao').expect(503);
   });
 
   it('chave recusada (401) vira 502 sem expor a chave', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { app } = criar(async () => respostaJson({ cod: 401, message: 'Invalid API key.' }, 401));
 
-    const res = await request(app).get('/clima/previsao').expect(502);
+    const res = await app.get('/clima/previsao').expect(502);
     expect(res.body.erro).toBe('O serviço de previsão do tempo está indisponível no momento.');
     expect(JSON.stringify(res.body)).not.toContain(CHAVE);
   });
@@ -209,7 +209,7 @@ describe('falhas do serviço externo', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { app } = criar(async () => respostaJson({ cod: 429 }, 429));
 
-    const res = await request(app).get('/clima/previsao').expect(503);
+    const res = await app.get('/clima/previsao').expect(503);
     expect(res.body.erro).toContain('limite de consultas');
   });
 
@@ -219,7 +219,7 @@ describe('falhas do serviço externo', () => {
       throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     });
 
-    const res = await request(app).get('/clima/previsao').expect(504);
+    const res = await app.get('/clima/previsao').expect(504);
     expect(res.body.erro).toContain('demorou para responder');
   });
 
@@ -229,17 +229,17 @@ describe('falhas do serviço externo', () => {
       throw new TypeError('fetch failed');
     });
 
-    const res = await request(app).get('/clima/previsao').expect(502);
+    const res = await app.get('/clima/previsao').expect(502);
     expect(res.body.erro).toBe('Não foi possível consultar o serviço de previsão do tempo.');
   });
 
   it('resposta que não é JSON ou sem a lista vira 502', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { app: textoPuro } = criar(async () => new Response('<html>erro</html>', { status: 200 }));
-    await request(textoPuro).get('/clima/previsao').expect(502);
+    await textoPuro.get('/clima/previsao').expect(502);
 
     const { app: semLista } = criar(async () => respostaJson({ cod: '200' }));
-    const res = await request(semLista).get('/clima/previsao').expect(502);
+    const res = await semLista.get('/clima/previsao').expect(502);
     expect(res.body.erro).toBe('O serviço de previsão do tempo enviou dados inválidos.');
   });
 
@@ -250,9 +250,9 @@ describe('falhas do serviço externo', () => {
       falhar ? respostaJson({}, 500) : respostaJson(respostaOpenWeather),
     );
 
-    await request(app).get('/clima/previsao').expect(502);
+    await app.get('/clima/previsao').expect(502);
     falhar = false;
-    await request(app).get('/clima/previsao').expect(200);
+    await app.get('/clima/previsao').expect(200);
     expect(fetchFalso).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,0 +1,66 @@
+# Esteira de qualidade (Etapa 8): a cada push ou pull request, o GitHub
+# executa a análise estática, os testes e a verificação de cobertura do app e
+# do backend. Se algo falhar, o commit aparece com um "X" vermelho no GitHub.
+name: Qualidade
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  app:
+    name: App Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Os testes de persistência usam o SQLite do sistema (sqflite_common_ffi).
+      - name: Instalar SQLite
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Dependências
+        run: flutter pub get
+
+      - name: Formatação (dart format)
+        run: dart format --output=none --set-exit-if-changed lib test tool
+
+      - name: Análise estática (flutter analyze)
+        run: flutter analyze
+
+      - name: Testes com cobertura
+        run: flutter test --coverage
+
+      - name: Cobertura mínima de 70%
+        run: dart run tool/verificar_cobertura.dart 70
+
+  backend:
+    name: Backend Node.js
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Vulnerabilidades conhecidas nas dependências
+        run: npm audit --omit=dev --audit-level=high
+
+      # Lint (ESLint), checagem de tipos (tsc) e testes com cobertura mínima
+      # de 70% (configurada em vitest.config.ts).
+      - name: Lint, tipos e testes
+        run: npm run verificar

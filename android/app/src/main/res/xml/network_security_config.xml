@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Etapa 8: comunicação segura (Aula 18).
+     Build de release (e profile): todo tráfego sem criptografia (HTTP) é
+     bloqueado e só são aceitos certificados de autoridades reconhecidas pelo
+     sistema. A API publicada precisa estar em HTTPS.
+     O build de depuração usa src/debug/res/xml/network_security_config.xml,
+     que libera HTTP só para o computador de desenvolvimento. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

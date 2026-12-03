@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Etapa 5: acesso à API do backend. usesCleartextTraffic libera http
-         sem TLS, usado pela API local de desenvolvimento; publicada, a API
-         deve ser servida por HTTPS e esta opção removida. -->
+    <!-- Etapa 5: acesso à API do backend. Etapa 8: as regras de HTTPS ficam
+         em res/xml/network_security_config.xml (HTTP bloqueado; no build de
+         depuração, liberado só para o computador de desenvolvimento). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Etapa 7: lembretes de aplicações agendadas (notificações locais).
          POST_NOTIFICATIONS: exibir notificações; no Android 13+ é pedida ao
@@ -12,11 +12,16 @@
          como "inexatos", o que basta para um aviso às 7h. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Etapa 8: allowBackup="false" impede que o backup automático do
+         Android copie os dados do app (cópia local da fazenda e sessão) para
+         a nuvem; o token fica protegido pelo Keystore, que não vai no backup. -->
     <application
         android:label="plotter"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/regras_de_backup"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

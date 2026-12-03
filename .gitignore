@@ -1,12 +1,17 @@
-# Documentos da disciplina que não fazem parte da entrega do código
-proposta.pdf
-Regras do Projeto da Disciplina.md
-ETAPA 01.md
-ETAPA 02.md
-ETAPA-03.md
-ETAPA 04.md
-ETAPA 05.md
-ETAPA 06.md
+# Documentos da disciplina que não fazem parte da entrega do código.
+# A barra inicial limita cada regra à raiz do projeto: sem ela, no Windows
+# (que não diferencia maiúsculas de minúsculas) "ETAPA-03.md" escondia também
+# o Docs/etapa-03.md da entrega.
+/Docs/proposta.pdf
+/Regras do Projeto da Disciplina.md
+/ETAPA 01.md
+/ETAPA 02.md
+/ETAPA-03.md
+/ETAPA 04.md
+/ETAPA 05.md
+/ETAPA 06.md
+/ETAPA 08.md
+/SLides da disciplina/
 
 # Flutter/Dart
 .dart_tool/
@@ -21,6 +26,7 @@ build/
 
 # Android
 android/.gradle/
+android/.kotlin/
 android/local.properties
 android/**/gradle-wrapper.jar
 android/key.properties
@@ -33,5 +39,8 @@ ios/.symlinks/
 
 # Símbolos e cobertura de testes
 coverage/
+# Símbolos da ofuscação do build de release (--split-debug-info=debug-info):
+# servem para ler relatórios de erro e não devem ir para o repositório.
+debug-info/
 # Widget Preview related
 .widget_preview/

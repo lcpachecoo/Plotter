@@ -1,14 +1,18 @@
 # PostgreSQL local para desenvolvimento e demonstração.
 # Em produção a API aponta para o PostgreSQL do Supabase (ver .env.example).
+#
+# A senha não fica neste arquivo: o docker compose lê POSTGRES_PASSWORD do
+# .env desta pasta (que não vai para o Git).
 services:
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: plotter
-      POSTGRES_PASSWORD: plotter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
       POSTGRES_DB: plotter
     ports:
-      - "5432:5432"
+      # Só o próprio computador acessa o banco; outros aparelhos da rede, não.
+      - "127.0.0.1:5432:5432"
     volumes:
       - plotter-dados:/var/lib/postgresql/data
 

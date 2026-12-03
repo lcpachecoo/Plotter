@@ -1,3 +1,6 @@
 node_modules/
 dist/
+coverage/
 .env
+# Certificado e chave privada de desenvolvimento (npm run certificado)
+certs/

@@ -16,11 +16,11 @@ Substitui o controle manual em papel/cadernos pelo registro digital das aplicaç
 
 Produtores agrícolas, gerentes de fazenda e operadores de campo responsáveis pelo manejo diário de lavouras.
 
-## Funcionalidades Implementadas (Etapas 2 a 7)
+## Funcionalidades Implementadas (Etapas 2 a 8)
 
-Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou o fluxo de navegação completo, ergonomia das ações e acessibilidade; na Etapa 4 os dados passaram a ser gravados em um banco SQLite no próprio aparelho; na Etapa 5 o app passou a usar um backend próprio (API REST + PostgreSQL); na Etapa 6 ganhou a previsão do tempo, vinda do serviço externo OpenWeatherMap; na Etapa 7 ganhou estado global de preferências e lembretes pelas notificações do sistema:
+Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou o fluxo de navegação completo, ergonomia das ações e acessibilidade; na Etapa 4 os dados passaram a ser gravados em um banco SQLite no próprio aparelho; na Etapa 5 o app passou a usar um backend próprio (API REST + PostgreSQL); na Etapa 6 ganhou a previsão do tempo, vinda do serviço externo OpenWeatherMap; na Etapa 7 ganhou estado global de preferências e lembretes pelas notificações do sistema; na Etapa 8 ganhou login real com JWT, comunicação por HTTPS, testes automatizados com cobertura medida e código organizado por funcionalidade:
 
-- Login de acesso, com validação por campo, estado de carregamento e mostrar/ocultar senha
+- Login real com e-mail e senha conferidos pelo servidor (JWT), sessão lembrada no cofre seguro do aparelho, validação por campo, estado de carregamento e mostrar/ocultar senha
 - Dashboard com painel de status (em dia / pendente), filtro por situação e lista de talhões
 - Detalhes do talhão (cultura, estágio, última e próxima aplicação) com ações conectadas
 - Previsão do tempo dos próximos 5 dias, indicando os dias favoráveis para pulverizar
@@ -33,6 +33,17 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - Ajuda e acessibilidade: mapa de navegação dentro do próprio aplicativo
 - Configurações, preferências gravadas no aparelho e status real da conexão com o servidor, com sincronização manual
 - Navegação adaptável: barra inferior no celular, menu lateral em tablets e menu lateral estendido em telas largas
+
+### Segurança, testes e qualidade (Etapa 8)
+
+- **Login com JWT:** o servidor guarda só o hash da senha (scrypt), devolve um token assinado e protege as rotas de talhões, registros e clima (`Authorization: Bearer`). Há limite de 10 tentativas erradas a cada 15 minutos, e a mensagem é a mesma para e-mail inexistente e senha errada
+- **Token no cofre do sistema** (`flutter_secure_storage`: Android Keystore / iOS Keychain), nunca no `shared_preferences`. Sessão expirada ou recusada pelo servidor volta ao login de qualquer tela, e **Sair da conta** apaga o token e a cópia local dos dados
+- **Nenhuma credencial no código:** a tela de login abre vazia; `JWT_SECRET`, senha do banco, chave do OpenWeatherMap e usuário de demonstração ficam no `backend/.env`, e o servidor não sobe se faltar algo ou se o segredo for fraco
+- **HTTPS obrigatório:** o app recusa `http://` fora do computador de desenvolvimento (`localhost`/`10.0.2.2`) e em qualquer build de release; Android com `network_security_config` e iOS com App Transport Security; a API atende em HTTPS (`npm run certificado`), envia HSTS e pode recusar HTTP em produção (`EXIGIR_HTTPS`)
+- **179 testes automatizados** (119 no app, 60 no backend) no padrão AAA e com mocks: **91,7% de cobertura no app e 97,3% no backend**, com mínimo de 70% verificado automaticamente
+- **Análise estática:** `flutter analyze` em modo estrito e `dart format` no app; ESLint, TypeScript estrito e `npm audit` no backend; tudo roda no GitHub Actions a cada envio
+- **Organização por funcionalidade** (`lib/features/...`, `backend/src/auth`, `talhoes`, `registros`, `clima`) e responsabilidades separadas (sessão, clima, configuração)
+- Detalhes, resultados dos testes e roteiro em [`Docs/etapa-08.md`](Docs/etapa-08.md)
 
 ### Estado global e lembretes de aplicações (Etapa 7)
 
@@ -85,8 +96,9 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 ## Limitações Conhecidas
 
 - Sem conexão com o servidor o app permite apenas consultar: criar, editar e excluir exigem a API acessível (ainda não há fila de sincronização offline).
-- O login não realiza autenticação real (validação apenas de formulário) e a API não exige token; por isso ela deve ser exposta apenas em rede local.
-- A API de desenvolvimento usa HTTP sem TLS; em produção deve ser servida por HTTPS.
+- Sair da conta apaga o token do aparelho, mas não o invalida no servidor: um token copiado antes vale até expirar (7 dias). O app também não usa *certificate pinning*.
+- Todos os usuários veem a mesma fazenda, sem perfis com permissões diferentes. Os usuários são criados pelo `npm run seed`, sem tela de cadastro nem de troca de senha.
+- Em desenvolvimento a API pode rodar em HTTP, mas o app só aceita isso para `localhost`/`10.0.2.2` (emulador ou celular por USB). Por Wi-Fi ou em produção, é preciso HTTPS.
 - Se dois aparelhos editarem o mesmo item, prevalece a última gravação (sem detecção de conflito).
 - A previsão do tempo usa uma única localização para a fazenda inteira, cobre só os próximos 5 dias e não fica disponível sem conexão.
 - Os lembretes têm horário fixo (7h), entrega aproximada e valem só para aplicações agendadas (talhões pendentes sem data não geram aviso do sistema).
@@ -104,7 +116,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 
 ## Telas da Aplicação
 
-1. **Login** — tela inicial, autenticação do usuário
+1. **Login** — tela inicial, autenticação do usuário no servidor (JWT)
 2. **Dashboard (Talhões)** — visão geral dos talhões ativos, com filtro por situação
 3. **Histórico e Agenda** — abas de aplicações realizadas e agendadas
 4. **Relatórios/Indicadores** — visão consolidada da fazenda para o gerente
@@ -132,7 +144,7 @@ Login
 
 As quatro seções principais ficam sempre acessíveis pela barra inferior (celular) ou pelo menu lateral (tablet e telas largas); as demais telas são empilhadas sobre elas e fechadas pela seta "Voltar" ou pelo botão voltar do aparelho.
 
-Detalhes completos em [`Docs/proposta.md`](Docs/proposta.md), [`Docs/etapa-02.md`](Docs/etapa-02.md), [`Docs/etapa-03.md`](Docs/etapa-03.md), [`Docs/etapa-04.md`](Docs/etapa-04.md), [`Docs/etapa-05.md`](Docs/etapa-05.md), [`Docs/etapa-06.md`](Docs/etapa-06.md) e [`Docs/etapa-07.md`](Docs/etapa-07.md).
+Detalhes completos em [`Docs/proposta.md`](Docs/proposta.md), [`Docs/etapa-02.md`](Docs/etapa-02.md), [`Docs/etapa-03.md`](Docs/etapa-03.md), [`Docs/etapa-04.md`](Docs/etapa-04.md), [`Docs/etapa-05.md`](Docs/etapa-05.md), [`Docs/etapa-06.md`](Docs/etapa-06.md), [`Docs/etapa-07.md`](Docs/etapa-07.md) e [`Docs/etapa-08.md`](Docs/etapa-08.md).
 
 ## Tecnologias
 
@@ -147,6 +159,10 @@ Detalhes completos em [`Docs/proposta.md`](Docs/proposta.md), [`Docs/etapa-02.md
 | Estado global | `ChangeNotifier` + `InheritedNotifier` (Flutter) — `PlotterCrud`, `Preferencias` e `Lembretes` |
 | Preferências no aparelho | `shared_preferences` — Etapa 7 |
 | Recurso nativo | Notificações locais (`flutter_local_notifications` + `timezone`) — Etapa 7 |
+| Autenticação | JWT (`jsonwebtoken`) e hash scrypt no backend; token no `flutter_secure_storage` (Keystore/Keychain) — Etapa 8 |
+| Segurança da API | HTTPS (TLS), `helmet` e `express-rate-limit` — Etapa 8 |
+| Testes | `flutter_test` + `mocktail` (app); Vitest + Supertest + pg-mem (backend) |
+| Qualidade | `flutter analyze` (modo estrito), `dart format`, ESLint + typescript-eslint, GitHub Actions |
 
 ## Instruções para Execução
 
@@ -157,69 +173,86 @@ Pré-requisitos: [Flutter SDK](https://docs.flutter.dev/get-started/install), um
 ```bash
 cd backend
 npm install
-cp .env.example .env        # preencha OPENWEATHER_API_KEY; para usar o Supabase, troque a DATABASE_URL
+cp .env.example .env        # veja abaixo o que preencher
+npm run gerar-segredo       # copie o valor gerado para JWT_SECRET no .env
 docker compose up -d        # PostgreSQL local
-npm run seed                # carga de exemplo
+npm run seed                # carga de exemplo + usuário de demonstração
 npm run dev                 # API em http://localhost:3000
 ```
+
+No `.env`, preencha: `POSTGRES_PASSWORD` (a mesma senha que aparece na `DATABASE_URL`), `JWT_SECRET` e o usuário de demonstração (`SEED_USUARIO_NOME`, `SEED_USUARIO_EMAIL` e `SEED_USUARIO_SENHA`, com no mínimo 8 caracteres). O servidor explica o que falta se algo não estiver preenchido. Para a API em HTTPS: `npm run certificado` e as variáveis `TLS_CERT_FILE`/`TLS_KEY_FILE` ([`Docs/etapa-08.md`](Docs/etapa-08.md#10-instruções-para-executar-os-testes-e-as-ferramentas-de-qualidade)).
 
 **2. App** (em outro terminal, na raiz do projeto):
 
 ```bash
 flutter pub get
-flutter run                                                        # emulador Android → http://10.0.2.2:3000
-flutter run --dart-define=API_URL=http://<IP-do-computador>:3000   # aparelho físico na mesma rede
+flutter run                                                    # emulador Android → http://10.0.2.2:3000
+adb reverse tcp:3000 tcp:3000                                  # celular por USB: liga a porta do celular à do computador
+flutter run --dart-define=API_URL=http://localhost:3000        # ...e o app usa o cabo, sem passar pela rede
+```
+
+Entre com o e-mail e a senha de `SEED_USUARIO_EMAIL` e `SEED_USUARIO_SENHA`. Por segurança, o app só aceita `http://` para `localhost` e `10.0.2.2` em modo de desenvolvimento. Qualquer outro endereço, e todo build de release, precisa de `https://`:
+
+```bash
+flutter build apk --release --obfuscate --split-debug-info=debug-info --dart-define=API_URL=https://api.seu-dominio.com.br
 ```
 
 Para verificar dispositivos disponíveis: `flutter devices`.
 
 **Previsão do tempo:** crie uma conta gratuita no [OpenWeatherMap](https://home.openweathermap.org/users/sign_up), copie a chave em *API keys* e coloque-a em `OPENWEATHER_API_KEY` no `backend/.env`, junto com as coordenadas da fazenda (`FAZENDA_LAT` e `FAZENDA_LON`). Chaves novas podem levar até 2 horas para serem ativadas. Sem a chave, o resto do app funciona normalmente e o cartão de previsão informa que o serviço não está configurado. Detalhes em [`Docs/etapa-06.md`](Docs/etapa-06.md#7-configuração-do-serviço).
 
-Verificações automatizadas:
+Verificações automatizadas (as mesmas que rodam no GitHub Actions a cada envio):
 
 ```bash
-flutter analyze             # análise estática
-flutter test                # navegação, acessibilidade, persistência local, API, previsão do tempo, estado global e lembretes
-cd backend && npm test      # rotas, validação, erros e integração com o OpenWeatherMap (simulado, sem internet nem Docker)
+flutter analyze                              # análise estática (modo estrito)
+dart format --output=none --set-exit-if-changed lib test tool
+flutter test --coverage                      # 119 testes: login, segurança, navegação, persistência, API, clima, lembretes...
+dart run tool/verificar_cobertura.dart       # cobertura por arquivo + mínimo de 70%
+cd backend && npm run verificar              # ESLint + TypeScript + 60 testes com cobertura mínima de 70%
 ```
 
-O roteiro de teste manual da navegação está em [`Docs/etapa-03.md`](Docs/etapa-03.md#8-instruções-para-execução-e-teste-da-navegação), o da persistência (incluindo fechar e reabrir o app) em [`Docs/etapa-04.md`](Docs/etapa-04.md#8-verificação-da-persistência-após-encerrar-e-reabrir-o-app), o do fluxo completo com o backend em [`Docs/etapa-05.md`](Docs/etapa-05.md#3-passo-a-passo-para-executar-o-fluxo), o da previsão do tempo em [`Docs/etapa-06.md`](Docs/etapa-06.md#82-roteiro-de-teste-manual) e o do estado global e dos lembretes em [`Docs/etapa-07.md`](Docs/etapa-07.md#102-roteiro-de-teste-manual).
+O roteiro de teste manual da navegação está em [`Docs/etapa-03.md`](Docs/etapa-03.md#8-instruções-para-execução-e-teste-da-navegação), o da persistência (incluindo fechar e reabrir o app) em [`Docs/etapa-04.md`](Docs/etapa-04.md#8-verificação-da-persistência-após-encerrar-e-reabrir-o-app), o do fluxo completo com o backend em [`Docs/etapa-05.md`](Docs/etapa-05.md#3-passo-a-passo-para-executar-o-fluxo), o da previsão do tempo em [`Docs/etapa-06.md`](Docs/etapa-06.md#82-roteiro-de-teste-manual), o do estado global e dos lembretes em [`Docs/etapa-07.md`](Docs/etapa-07.md#102-roteiro-de-teste-manual) e o do login e da segurança em [`Docs/etapa-08.md`](Docs/etapa-08.md#104-roteiro-de-teste-manual-da-segurança).
 
 ## Estrutura do Projeto
+
+Desde a Etapa 8 o código é organizado **por funcionalidade**: tudo sobre talhões fica em `features/talhoes`, tudo sobre o login em `features/autenticacao`, e assim por diante. O que todas usam fica em `core/`.
 
 ```text
 Plotter/
 ├── Docs/
-│   ├── proposta.md        <-- Proposta técnica/comercial (Etapa 1)
-│   ├── etapa-02.md        <-- Documentação da Etapa 2
-│   ├── etapa-03.md        <-- Documentação da Etapa 3
-│   ├── etapa-04.md        <-- Documentação da Etapa 4
-│   ├── etapa-05.md        <-- Documentação da Etapa 5
-│   ├── etapa-06.md        <-- Documentação da Etapa 6
-│   ├── etapa-07.md        <-- Documentação da Etapa 7
-│   └── prints/            <-- Prints do app em funcionamento
-├── README.md               <-- Este arquivo
-├── backend/                 <-- API REST (Node.js + Express + TypeScript)
-│   ├── src/                  <-- Servidor, rotas, validação, PostgreSQL e integração com o OpenWeatherMap
-│   ├── test/                  <-- Testes da API
+│   ├── proposta.md           <-- Proposta técnica/comercial (Etapa 1)
+│   ├── etapa-02.md ... etapa-08.md   <-- Documentação de cada etapa
+│   └── prints/                <-- Prints do app em funcionamento
+├── README.md                  <-- Este arquivo
+├── .github/workflows/          <-- Esteira de CI: análise, testes e cobertura
+├── backend/                   <-- API REST (Node.js + Express + TypeScript)
+│   ├── src/
+│   │   ├── auth/               <-- Login, JWT, hash de senha e proteção das rotas
+│   │   ├── talhoes/, registros/  <-- Rotas, acesso ao banco e validação de cada recurso
+│   │   ├── clima/              <-- Integração com o OpenWeatherMap
+│   │   ├── config.ts           <-- Leitura e validação do .env
+│   │   └── seguranca.ts        <-- HTTPS e recusa de HTTP em produção
+│   ├── test/                   <-- Testes da API (Vitest + Supertest)
 │   └── docker-compose.yml      <-- PostgreSQL local
-├── android/, ios/           <-- Projetos nativos gerados pelo Flutter
-├── lib/                     <-- Código-fonte do app
-│   ├── main.dart            <-- Ponto de entrada da aplicação
-│   ├── theme/                <-- Tema visual, contraste e breakpoints responsivos
-│   ├── routes/                <-- Rotas nomeadas e mapa de navegação
-│   ├── utils/                  <-- Feedback visual, anúncios e diálogos
-│   ├── models/                  <-- Modelos de dados (Talhao, Registro, PrevisaoTempo, Aviso)
-│   ├── data/                     <-- Cliente da API, banco SQLite e operações de CRUD
-│   ├── state/                     <-- Estado global: Preferencias e Lembretes (Etapa 7)
-│   ├── services/                   <-- Recurso nativo: notificações locais (Etapa 7)
-│   ├── widgets/                   <-- Componentes visuais reaproveitáveis
-│   └── screens/                    <-- As telas da aplicação
-└── test/                    <-- Testes automatizados (widgets, persistência, API, previsão do tempo, estado global e lembretes)
+├── android/, ios/             <-- Projetos nativos (inclui a configuração de HTTPS)
+├── lib/                       <-- Código-fonte do app
+│   ├── main.dart              <-- Inicialização
+│   ├── app/                   <-- PlotterApp, rotas e casca de navegação
+│   ├── core/                  <-- Cliente da API, banco local, modelos e componentes visuais comuns
+│   └── features/
+│       ├── autenticacao/      <-- Login, sessão e cofre do token
+│       ├── talhoes/           <-- Dashboard, detalhe e cadastro de talhão
+│       ├── registros/         <-- Novo registro e histórico
+│       ├── clima/             <-- Previsão do tempo
+│       ├── lembretes/         <-- Lembretes e notificações
+│       ├── ajustes/           <-- Ajustes e ajuda
+│       └── relatorios/        <-- Indicadores
+├── test/                      <-- Testes do app, na mesma estrutura de lib/
+└── tool/                      <-- Verificação da cobertura mínima
 ```
 
 ## Documentação
 
-Consulte a proposta técnica/comercial completa em [`Docs/proposta.md`](Docs/proposta.md), a documentação da Etapa 2 em [`Docs/etapa-02.md`](Docs/etapa-02.md), a da Etapa 3 (navegação, UX e acessibilidade) em [`Docs/etapa-03.md`](Docs/etapa-03.md) a da Etapa 4 (persistência local) em [`Docs/etapa-04.md`](Docs/etapa-04.md), a da Etapa 5 (backend e fluxo completo) em [`Docs/etapa-05.md`](Docs/etapa-05.md) a da Etapa 6 (integração com o serviço externo de previsão do tempo) em [`Docs/etapa-06.md`](Docs/etapa-06.md) e a da Etapa 7 (estado global e lembretes pelas notificações do aparelho) em [`Docs/etapa-07.md`](Docs/etapa-07.md).
+Consulte a proposta técnica/comercial completa em [`Docs/proposta.md`](Docs/proposta.md), a documentação da Etapa 2 em [`Docs/etapa-02.md`](Docs/etapa-02.md), a da Etapa 3 (navegação, UX e acessibilidade) em [`Docs/etapa-03.md`](Docs/etapa-03.md) a da Etapa 4 (persistência local) em [`Docs/etapa-04.md`](Docs/etapa-04.md), a da Etapa 5 (backend e fluxo completo) em [`Docs/etapa-05.md`](Docs/etapa-05.md) a da Etapa 6 (integração com o serviço externo de previsão do tempo) em [`Docs/etapa-06.md`](Docs/etapa-06.md) a da Etapa 7 (estado global e lembretes pelas notificações do aparelho) em [`Docs/etapa-07.md`](Docs/etapa-07.md) e a da Etapa 8 (segurança, testes e qualidade de código) em [`Docs/etapa-08.md`](Docs/etapa-08.md).
 
 Prints do app em funcionamento (fluxo principal, lembretes e tratamento de falhas), capturados em um celular Android real, estão em [`Docs/prints/`](Docs/prints/README.md).
