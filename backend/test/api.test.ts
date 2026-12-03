@@ -149,6 +149,14 @@ describe('entradas inválidas', () => {
       .expect(400);
   });
 
+  it('recusa corpo grande demais com 413, e não como erro interno', async () => {
+    const res = await api
+      .post('/talhoes')
+      .send({ ...talhaoValido, estagio: 'x'.repeat(200 * 1024) })
+      .expect(413);
+    expect(res.body.erro).toBe('Os dados enviados são grandes demais.');
+  });
+
   it('rejeita id inválido na URL', async () => {
     await api.get('/talhoes/abc').expect(400);
   });

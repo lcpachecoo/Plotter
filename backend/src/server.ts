@@ -9,8 +9,9 @@ import { criarEsquema, criarPool } from './db.js';
 import { criarServidor } from './seguranca.js';
 
 // Ponto de entrada: lê e valida a configuração do .env, garante as tabelas e
-// sobe a API (HTTPS quando há certificado). HOST 0.0.0.0 permite o acesso
-// pelo emulador e por celulares conectados ao computador.
+// sobe a API (HTTPS quando há certificado). Por padrão escuta só no próprio
+// computador (HOST=127.0.0.1), por onde chegam o emulador e o celular com
+// `adb reverse`.
 
 let config;
 try {
@@ -52,5 +53,5 @@ const tls = config.tls && { cert: readFileSync(config.tls.certificado), key: rea
 const protocolo = tls ? 'https' : 'http';
 
 criarServidor(app, tls).listen(config.porta, config.host, () => {
-  console.log(`API do Plotter em ${protocolo}://localhost:${config.porta}`);
+  console.log(`API do Plotter em ${protocolo}://localhost:${config.porta} (escutando em ${config.host})`);
 });

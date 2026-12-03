@@ -10,8 +10,9 @@ class EnderecoInseguroException implements Exception {
 
 /// Endereço do backend e a regra de comunicação segura (Etapa 8).
 ///
-/// O endereço não fica escrito no código: é informado na compilação, com
-/// `--dart-define=API_URL=https://...`. Antes de usar, o app confere:
+/// O endereço do servidor de produção não fica escrito no código: é
+/// informado na compilação, com `--dart-define=API_URL=https://...`. Sem ele,
+/// vale o padrão de desenvolvimento (o computador visto pelo emulador). Antes de usar, o app confere:
 ///
 /// * **HTTPS** é sempre aceito;
 /// * **HTTP** (sem criptografia) só é aceito em build de desenvolvimento e
@@ -32,12 +33,7 @@ class EnderecoApi {
   );
 
   /// Endereços em que HTTP é tolerado durante o desenvolvimento.
-  static const Set<String> hostsLocais = {
-    'localhost',
-    '127.0.0.1',
-    '10.0.2.2',
-    '::1',
-  };
+  static const Set<String> hostsLocais = {'localhost', '127.0.0.1', '10.0.2.2'};
 
   /// Confere [endereco] e devolve-o sem a barra final.
   ///

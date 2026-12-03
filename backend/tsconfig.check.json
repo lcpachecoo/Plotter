@@ -1,0 +1,10 @@
+{
+  // Checagem de tipos de TODO o backend (npm run typecheck): código, testes
+  // e scripts. O tsconfig.json continua sendo usado só para compilar src/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src", "test", "scripts", "vitest.config.ts"]
+}

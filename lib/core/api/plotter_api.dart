@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -179,6 +180,21 @@ class PlotterApi {
       // Sem rede, servidor desligado ou endereço errado.
       throw const ApiException(
         'Sem conexão com o servidor. Verifique a internet e tente novamente.',
+        semConexao: true,
+      );
+    } on TlsException {
+      // HTTPS recusado: certificado vencido, de outro site ou autoassinado
+      // sem estar instalado, ou uma rede (ex.: Wi-Fi de hotel) interceptando
+      // a conexão. Por segurança, o app não continua.
+      throw const ApiException(
+        'Não foi possível criar uma conexão segura com o servidor: o '
+        'certificado dele não é confiável.',
+        semConexao: true,
+      );
+    } on IOException {
+      // Outras falhas de rede de baixo nível (ex.: conexão cortada no meio).
+      throw const ApiException(
+        'A conexão com o servidor foi interrompida. Tente novamente.',
         semConexao: true,
       );
     }

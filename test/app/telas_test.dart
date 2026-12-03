@@ -11,6 +11,7 @@ import 'package:plotter/core/modelos/talhao.dart';
 import 'package:plotter/core/ui/esqueleto_carregando.dart';
 import 'package:plotter/features/ajustes/ajuda_screen.dart';
 import 'package:plotter/features/autenticacao/cofre_seguro.dart';
+import 'package:plotter/features/autenticacao/login_screen.dart';
 import 'package:plotter/features/autenticacao/sessao.dart';
 import 'package:plotter/features/lembretes/lembretes.dart';
 import 'package:plotter/features/registros/novo_registro_screen.dart';
@@ -60,42 +61,7 @@ void main() {
         usarTela(tester);
         // Arrange: app ligado a um servidor (simulado), com a cópia local
         // vazia, como logo depois do login.
-        FlutterSecureStorage.setMockInitialValues({});
-        final servidor = LoginFalso();
-        final api = servidor.criarApi();
-        // Banco próprio (o `inMemoryDatabasePath` é o mesmo do setUp, que
-        // já tem a carga de exemplo).
-        final pasta = Directory.systemTemp.createTempSync('plotter_esqueleto_');
-        addTearDown(() => pasta.deleteSync(recursive: true));
-        // Abrir um arquivo de verdade exige o relógio real (runAsync).
-        final crud = (await tester.runAsync(
-          () => PlotterCrud.abrir(
-            factory: databaseFactoryFfiNoIsolate,
-            caminho: '${pasta.path}/plotter.db',
-            popularDadosIniciais: false,
-            api: api,
-          ),
-        ))!;
-        addTearDown(crud.fechar);
-        final sessao = Sessao(api: api, cofre: CofreSeguro(), crud: crud);
-        await CofreSeguro().salvar(servidor.token, usuarioDeTeste);
-        await sessao.restaurar();
-        final preferencias = Preferencias.emMemoria();
-
-        // Act
-        await tester.pumpWidget(
-          PlotterApp(
-            crud: crud,
-            preferencias: preferencias,
-            lembretes: Lembretes(
-              canal: CanalNotificacoesFalso(),
-              crud: crud,
-              preferencias: preferencias,
-            ),
-            sessao: sessao,
-          ),
-        );
-        await tester.pumpAndSettle();
+        final (crud, _) = await _abrirLigadoAoServidor(tester);
 
         // Assert: carregando...
         expect(find.byType(EsqueletoCarregando), findsOneWidget);
@@ -267,6 +233,47 @@ void main() {
     });
   });
 
+  group('Sessão expirada', () {
+    testWidgets('aberto com a sessão salva, "Sair da conta" volta ao login', (
+      tester,
+    ) async {
+      // Arrange: o app abre direto no início, sem passar pelo login.
+      usarTela(tester);
+      await app.abrirConectado(tester);
+
+      // Act
+      await tester.tap(find.byTooltip('Mais opções'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sair da conta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Sair'));
+      await tester.pumpAndSettle();
+
+      // Assert
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(await CofreSeguro().ler(), isNull);
+    });
+
+    testWidgets('"Sincronizar agora" com o token recusado volta ao login', (
+      tester,
+    ) async {
+      usarTela(tester);
+      final (_, servidor) = await _abrirLigadoAoServidor(tester);
+      await tester.tap(find.text('Ajustes'));
+      await tester.pumpAndSettle();
+
+      // Act: o servidor passa a recusar o token (ex.: ele expirou).
+      servidor.recusarToken = true;
+      await tester.tap(find.text('Sincronizar agora'));
+      await tester.pumpAndSettle();
+
+      // Assert: a tela de login aparece com o motivo.
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.text(Sessao.avisoSessaoExpirada), findsOneWidget);
+      expect(await CofreSeguro().ler(), isNull);
+    });
+  });
+
   group('Ajustes', () {
     testWidgets('sincronizar agora e economia de dados dão retorno', (
       tester,
@@ -288,4 +295,47 @@ void main() {
       expect(find.text('Economia de dados ativada.'), findsOneWidget);
     });
   });
+}
+
+/// Abre o app conectado a um servidor simulado ([LoginFalso]), com a cópia
+/// local vazia e o mesmo cliente HTTP no `PlotterCrud` e na `Sessao`, como
+/// no aparelho de verdade.
+Future<(PlotterCrud, LoginFalso)> _abrirLigadoAoServidor(
+  WidgetTester tester,
+) async {
+  FlutterSecureStorage.setMockInitialValues({});
+  final servidor = LoginFalso();
+  final api = servidor.criarApi();
+  // Banco próprio (o `inMemoryDatabasePath` é o mesmo do setUp, que já tem
+  // a carga de exemplo). Abrir um arquivo exige o relógio real (runAsync).
+  final pasta = Directory.systemTemp.createTempSync('plotter_servidor_');
+  addTearDown(() => pasta.deleteSync(recursive: true));
+  final crud = (await tester.runAsync(
+    () => PlotterCrud.abrir(
+      factory: databaseFactoryFfiNoIsolate,
+      caminho: '${pasta.path}/plotter.db',
+      popularDadosIniciais: false,
+      api: api,
+    ),
+  ))!;
+  addTearDown(crud.fechar);
+  final sessao = Sessao(api: api, cofre: CofreSeguro(), crud: crud);
+  await CofreSeguro().salvar(servidor.token, usuarioDeTeste);
+  await sessao.restaurar();
+  final preferencias = Preferencias.emMemoria();
+
+  await tester.pumpWidget(
+    PlotterApp(
+      crud: crud,
+      preferencias: preferencias,
+      lembretes: Lembretes(
+        canal: CanalNotificacoesFalso(),
+        crud: crud,
+        preferencias: preferencias,
+      ),
+      sessao: sessao,
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (crud, servidor);
 }

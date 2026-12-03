@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Etapa 5: acesso à API do backend. Etapa 8: as regras de HTTPS ficam
-         em res/xml/network_security_config.xml (HTTP bloqueado; no build de
-         depuração, liberado só para o computador de desenvolvimento). -->
+    <!-- Etapa 5: acesso à API do backend. Etapa 8: HTTP bloqueado pelo
+         sistema em res/xml/network_security_config.xml (no build de
+         depuração, liberado só para o computador de desenvolvimento). As
+         chamadas do app à API passam também pela regra do próprio app
+         (lib/core/api/endereco_api.dart). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Etapa 7: lembretes de aplicações agendadas (notificações locais).
          POST_NOTIFICATIONS: exibir notificações; no Android 13+ é pedida ao

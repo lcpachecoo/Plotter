@@ -20,9 +20,9 @@ Resultado:
 
 - **Login real com JWT:** senha guardada só como hash no servidor, token assinado, rotas protegidas e limite de tentativas.
 - **Token no cofre do sistema** (`flutter_secure_storage`: Android Keystore / iOS Keychain), apagado ao sair ou quando o servidor o recusa.
-- **HTTPS obrigatório** fora do computador de desenvolvimento, em três camadas: o próprio app, o Android/iOS e o servidor.
+- **HTTPS obrigatório** fora do computador de desenvolvimento: conferido pelo próprio app, reforçado pelas regras do Android/iOS e exigido pelo servidor.
 - **Nenhum segredo no código:** tudo vem do `.env` (servidor) ou da compilação (app), e o servidor valida a configuração ao iniciar.
-- **179 testes automatizados** (119 no app e 60 no backend), com **91,7% de cobertura no app e 97,3% no backend**, e verificação automática do mínimo de 70%.
+- **187 testes automatizados** (125 no app e 62 no backend), com **91,9% de cobertura no app e 97,3% no backend**, e verificação automática do mínimo de 70%.
 - **Análise estática em modo estrito** no app (`flutter analyze`) e **ESLint + TypeScript** no backend, todos sem avisos.
 - **Código organizado por funcionalidade** (`features/autenticacao`, `features/talhoes`...) no app e no backend.
 - **Esteira de CI** no GitHub Actions, que roda tudo isso a cada envio.
@@ -35,10 +35,11 @@ Resultado:
 | **Token JWT da sessão** | App: cofre seguro; servidor: não guarda | `flutter_secure_storage` (seção 4). Leva só o id e o nome do usuário, nunca a senha ou o e-mail (regra de ouro da Aula 18). |
 | **`JWT_SECRET`** (assina os tokens) | `backend/.env` | Fora do Git (`.gitignore`). O servidor **não sobe** sem ele, se ele for curto (< 32 caracteres) ou se for o valor de exemplo (`backend/src/config.ts`). `npm run gerar-segredo` gera um valor aleatório. |
 | **Chave do OpenWeatherMap** | `backend/.env` | Desde a Etapa 6 só o servidor fala com o serviço; a chave nunca vai para o app. Os logs não imprimem a URL (que contém a chave). |
-| **Senha do PostgreSQL** | `backend/.env` | Saiu do `docker-compose.yml`: o Docker lê `POSTGRES_PASSWORD` do `.env` e recusa subir sem ela. |
+| **Senha do PostgreSQL** | `backend/.env` | Saiu do `docker-compose.yml`: o Docker lê `POSTGRES_PASSWORD` do `.env` e recusa subir sem ela. O banco local só aceita conexões do próprio computador (`127.0.0.1:5433`). |
 | **Usuário de demonstração** | `backend/.env` (`SEED_USUARIO_*`) | O `npm run seed` cria o usuário a partir do `.env` (senha com no mínimo 8 caracteres) e grava só o hash. Antes, o acesso de exemplo estava escrito na tela de login. |
 | **Chave privada do HTTPS** | `backend/certs/` | Gerada localmente (`npm run certificado`), pasta ignorada pelo Git. |
-| **Endereço da API** | Compilação do app (`--dart-define=API_URL=...`) | Não fica escrito no código e é validado ao abrir o app (seção 3). |
+| **Endereço da API** | Compilação do app (`--dart-define=API_URL=...`) | O endereço de produção não fica no código: o único padrão é o do emulador em desenvolvimento (`http://10.0.2.2:3000`). É validado ao abrir o app (seção 3). |
+| **A própria API em desenvolvimento** | `HOST` no `.env` | Por padrão escuta só no próprio computador (`127.0.0.1`), por onde chegam o emulador e o celular com `adb reverse`; não fica exposta no Wi-Fi. |
 | **Dados da fazenda no aparelho** (cópia SQLite, preferências) | Pasta privada do app | `allowBackup="false"` e regras de extração (`regras_de_backup.xml`) impedem que vão para o backup na nuvem ou para outro aparelho. Ao **sair da conta**, a cópia local é apagada. |
 | **Detalhes técnicos de erros** | Log do servidor | O app recebe só mensagens genéricas ("O servidor encontrou um erro..."). O login responde a mesma mensagem para e-mail inexistente e senha errada, para não revelar quais e-mails existem. |
 
@@ -53,7 +54,7 @@ App Flutter ──HTTPS + token──► API Node.js ──TLS──► PostgreS
                                         └───HTTPS──► OpenWeatherMap
 ```
 
-### 3.1 No app: três camadas
+### 3.1 No app
 
 1. **Regra do próprio app** — `lib/core/api/endereco_api.dart`. Ao abrir, o app confere o `API_URL`:
    - **HTTPS** é sempre aceito;
@@ -69,12 +70,17 @@ App Flutter ──HTTPS + token──► API Node.js ──TLS──► PostgreS
 
 3. **iOS** — App Transport Security no `ios/Runner/Info.plist`: `NSAllowsArbitraryLoads = false`, com exceção só para `localhost` (simulador).
 
+4. **Certificado recusado** — se o HTTPS falhar (certificado vencido, de outro site, autoassinado ou uma rede que intercepta a conexão), o cliente da API transforma o erro em *"Não foi possível criar uma conexão segura com o servidor"*, o app mostra o aviso de conexão e **não continua** (`plotter_api.dart`, com teste).
+
+**Quem vale para quê:** o cliente HTTP do Dart (pacote `http`, sobre `dart:io`) **não consulta** o `network_security_config` nem o ATS. Essas regras do sistema valem para o código nativo, os plugins e as WebViews. Para as chamadas do app à API, quem barra o HTTP é a regra do item 1. Por isso ela existe e tem testes; as do sistema são uma proteção a mais.
+
 ### 3.2 No servidor
 
 - **HTTPS nativo:** com `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, a API atende em HTTPS (TLS 1.2 ou superior). `npm run certificado` gera um certificado de desenvolvimento para `localhost`, `127.0.0.1` e `10.0.2.2`.
 - **Produção atrás de proxy** (Render, Railway, Nginx...): `CONFIAR_PROXY=true` faz a API confiar no `X-Forwarded-Proto` do proxy, e `EXIGIR_HTTPS=true` **recusa com 403** qualquer requisição que não chegou por HTTPS.
 - **Cabeçalhos de segurança** com `helmet`: `Strict-Transport-Security` (HSTS), `X-Content-Type-Options: nosniff`, sem `X-Powered-By`.
-- **Avisos ao iniciar:** se a API subir sem HTTPS, ou em produção sem `EXIGIR_HTTPS`, o terminal avisa (`avisosDeSeguranca` em `config.ts`).
+- **Escuta só no próprio computador por padrão** (`HOST=127.0.0.1`): o emulador e o celular com `adb reverse` chegam por ele. Para aceitar outros aparelhos da rede, use `0.0.0.0` junto com o HTTPS.
+- **Avisos ao iniciar:** se a API subir sem HTTPS, em produção sem `EXIGIR_HTTPS` ou com a senha de banco do `.env.example`, o terminal avisa (`avisosDeSeguranca` em `config.ts`).
 
 ### 3.3 Serviços externos usados pelo servidor
 
@@ -119,9 +125,10 @@ Se o cofre falhar (aparelho sem Keystore), o login continua valendo até o app s
 ### 4.3 Validade, expiração e saída
 
 - **Validade:** `JWT_EXPIRACAO=7d`. Uma semana de uso no campo sem precisar de conexão para entrar de novo.
-- **Ao abrir o app:** `Sessao.restaurar()` lê o cofre. Token no prazo abre direto no início, e o app continua funcionando sem internet com a cópia local. Token vencido é apagado, e a tela de login mostra *"Sua sessão expirou. Entre novamente."*
+- **Ao abrir o app:** `Sessao.restaurar()` lê o cofre. Token no prazo abre direto no início, e o app continua funcionando sem internet com a cópia local. Token vencido é apagado junto com a cópia local dos dados, e a tela de login mostra *"Sua sessão expirou. Entre novamente."*
 - **Servidor recusou o token (401)** em qualquer requisição: o `PlotterApi` avisa a `Sessao`, que encerra a sessão, e o app volta ao login com o mesmo aviso, limpando a pilha de telas.
 - **Sair da conta** (Dashboard ou Ajustes): apaga o token do cofre e da memória e apaga a **cópia local dos dados**.
+- **Sair durante uma sincronização:** se os dados do servidor chegarem depois de o usuário sair, eles são descartados e não voltam para o aparelho (`PlotterCrud` usa um contador de "geração" da cópia local).
 - **Força bruta:** o servidor aceita no máximo **10 tentativas erradas a cada 15 minutos por IP** (`express-rate-limit`) e depois responde 429.
 - **Enumeração de usuários:** e-mail inexistente e senha errada recebem a mesma mensagem e o mesmo tempo de resposta (o hash é calculado nos dois casos).
 - **O app não confere a assinatura do token:** o segredo só existe no servidor. O app lê apenas a data de validade, e quem decide se o token vale é sempre o servidor.
@@ -130,42 +137,44 @@ Se o cofre falhar (aparelho sem Keystore), o login continua valendo até o app s
 
 Os testes seguem o padrão **AAA** (*Arrange, Act, Assert*) e usam **dublês** no lugar do mundo externo (Aula 22): SQLite em memória, servidor HTTP simulado (`MockClient`), cofre seguro em memória, notificações falsas e **mocks com `mocktail`**. Nenhum teste precisa de internet, aparelho, Docker ou chave verdadeira.
 
-### 5.1 App Flutter — 119 testes (`flutter test`)
+### 5.1 App Flutter — 125 testes (`flutter test`)
 
 | Arquivo | Tipo | Testes | O que cobre |
 |---|---|---|---|
 | `test/core/api/endereco_api_test.dart` | Unidade | 10 | **Regra do HTTPS:** release só aceita HTTPS; desenvolvimento aceita HTTP só para localhost/10.0.2.2; endereços malformados recusados |
-| `test/features/autenticacao/sessao_test.dart` | Unidade | 12 | Login certo/errado; token enviado em `Authorization` (e não no próprio login); **sessão salva restaurada**; **token vencido descartado**; sair apaga cofre e dados; **401 encerra a sessão**; cofre com falha (mock) |
+| `test/features/autenticacao/sessao_test.dart` | Unidade | 13 | Login certo/errado; token enviado em `Authorization` (e não no próprio login); **sessão salva restaurada**; **token vencido descartado** (com os dados); sair apaga cofre e dados; **401 encerra a sessão**; cofre com falha na gravação e na limpeza (mocks) |
 | `test/features/autenticacao/cofre_seguro_test.dart` | Unidade | 5 | Guarda/lê/apaga; **a senha nunca é guardada**; conteúdo corrompido descartado; **Keystore com falha** (mock) não derruba o app |
 | `test/features/autenticacao/token_jwt_test.dart` | Unidade | 2 | Leitura da validade; tokens malformados |
 | `test/features/lembretes/notificacoes_locais_test.dart` | Unidade (mocks) | 9 | Ponte com o plugin nativo de notificações: inicialização, toque, permissão Android/iOS, agendamento sem alarme exato |
-| `test/core/api/plotter_api_test.dart` | Unidade | 7 | Integração com a API (Etapa 5): sincronização, gravação, sem conexão, 404, tempo esgotado, erro 500 |
+| `test/core/api/plotter_api_test.dart` | Unidade | 10 | Integração com a API (Etapa 5): sincronização, gravação, sem conexão, 404, tempo esgotado, erro 500; **certificado HTTPS não confiável**; resposta em formato inesperado; **sincronização que termina depois de sair não grava** |
 | `test/core/dados/plotter_crud_test.dart` | Unidade | 6 | Persistência SQLite (Etapa 4), inclusive fechar e reabrir o banco |
 | `test/core/dados/preferencias_test.dart` | Unidade | 5 | Preferências gravadas no aparelho (Etapa 7) |
 | `test/features/clima/previsao_tempo_test.dart` | Unidade + widget | 13 | `ClimaRepositorio`, cache de 10 minutos, cartão de previsão (carregando, sucesso, erro, sem dados), formulário |
 | `test/features/lembretes/lembretes_test.dart` | Unidade | 11 | Lembretes das aplicações agendadas (Etapa 7) |
 | `test/app/plotter_app_test.dart` | Widget | 28 | Navegação, cadastro, edição, exclusão, acessibilidade (diretrizes do Material), estado global e **9 testes de login e sessão**: campos vazios, senha errada, servidor fora do ar, token no cofre, sessão salva, sessão vencida, sair e 401 |
-| `test/app/telas_test.dart` | Widget | 10 | Filtro do Dashboard, **esqueleto de carregamento** enquanto os dados chegam, Ajuda, **novo registro do início ao fim**, validação, edição, **menu lateral em tablet**, botão voltar, rota desconhecida, Ajustes |
+| `test/app/telas_test.dart` | Widget | 12 | **App aberto com sessão salva → "Sair da conta" volta ao login**; **token recusado ao tocar em "Sincronizar agora" → login**; filtro do Dashboard, **esqueleto de carregamento** enquanto os dados chegam, Ajuda, **novo registro do início ao fim**, validação, edição, **menu lateral em tablet**, botão voltar, rota desconhecida, Ajustes |
 | `test/app/main_test.dart` | Widget | 1 | `main.dart` mostra uma explicação quando o banco do aparelho não abre |
 
 Dublês compartilhados ficam em `test/apoio/`: `login_falso.dart` (servidor de login e token de teste), `app_de_teste.dart` (monta o app inteiro com dublês) e `canal_notificacoes_falso.dart`.
 
 > Durante esta etapa, o teste de tablet encontrou um **erro real**: a barra de progresso dos Relatórios informava ao leitor de tela o valor `"25 por cento"`, e o Flutter exige um número nesse campo. Com o TalkBack ligado, isso gerava erro. Como o texto ao lado já informa o percentual, a barra passou a ser ignorada pelo leitor de tela (`ExcludeSemantics`).
+>
+> A revisão final encontrou outro **erro real**, comprovado por um teste antes da correção: com o app aberto **por uma sessão salva** (direto no início), "Sair da conta" ou uma sessão expirada **não voltavam ao login**. O `PlotterApp` só lia a situação anterior da sessão quando ela já tinha mudado. Agora ela é lida ao montar o app (`initState`).
 
-### 5.2 Backend — 60 testes (`npm test`, Vitest + Supertest)
+### 5.2 Backend — 62 testes (`npm test`, Vitest + Supertest)
 
 | Arquivo | Testes | O que cobre |
 |---|---|---|
 | `backend/test/auth.test.ts` | 14 | Hash scrypt (sal aleatório, formato inválido); JWT com só id e nome; token de outro segredo, **vencido**, **sem assinatura (`alg: none`)** ou incompleto recusado; login certo abre as rotas; **mesma mensagem para senha errada e e-mail inexistente**; validação; **bloqueio por força bruta (429)**; rotas sem token → 401 com `WWW-Authenticate`; `/health` público |
-| `backend/test/config.test.ts` | 11 | Padrões seguros; leitura de HTTPS/proxy; **não sobe sem banco ou segredo**; recusa segredo curto ou de exemplo, porta inválida, TLS incompleto e OpenWeatherMap sem HTTPS; avisos de segurança; TLS com o banco |
+| `backend/test/config.test.ts` | 12 | Padrões seguros (inclusive `HOST` só local); aviso de senha de banco de exemplo; leitura de HTTPS/proxy; **não sobe sem banco ou segredo**; recusa segredo curto ou de exemplo, porta inválida, TLS incompleto e OpenWeatherMap sem HTTPS; avisos de segurança; TLS com o banco |
 | `backend/test/seguranca.test.ts` | 5 | Cabeçalhos do `helmet`; `EXIGIR_HTTPS` recusa HTTP (403); proxy confiável; **servidor HTTPS real** aceito só por quem confia no certificado |
 | `backend/test/carga-inicial.test.ts` | 5 | Carga de exemplo só com o banco vazio; datas relativas; **usuário do `.env` criado uma vez, com hash**; `.env` inválido vira erro claro |
-| `backend/test/api.test.ts` | 13 | CRUD de talhões e registros com token (Etapa 5) |
+| `backend/test/api.test.ts` | 14 | CRUD de talhões e registros com token (Etapa 5); corpo grande demais → 413 |
 | `backend/test/clima.test.ts` | 12 | Integração com o OpenWeatherMap simulada (Etapa 6) |
 
 ## 6. Arquivos e Módulos Testados (Cobertura)
 
-### 6.1 App — 91,7% das linhas (`flutter test --coverage` + `dart run tool/verificar_cobertura.dart`)
+### 6.1 App — 91,9% das linhas (`flutter test --coverage` + `dart run tool/verificar_cobertura.dart`)
 
 O script `tool/verificar_cobertura.dart` lê o `coverage/lcov.info` e **inclui os arquivos de `lib/` que nenhum teste carregou**, contados como 0%. Isso impede que a cobertura pareça maior do que é. Ele falha (código 1) abaixo do mínimo.
 
@@ -178,31 +187,31 @@ Cobertura por arquivo (linhas cobertas / linhas de código):
   83.1%      49/59  lib/features/lembretes/notificacoes_screen.dart
   85.9%    110/128  lib/features/talhoes/cadastro_talhao_screen.dart
   86.2%    162/188  lib/features/registros/novo_registro_screen.dart
-  86.9%     93/107  lib/features/ajustes/configuracoes_screen.dart
+  88.2%      60/68  lib/core/api/plotter_api.dart
   88.4%      61/69  lib/features/registros/historico_screen.dart
   88.9%      24/27  lib/core/ui/primary_button.dart
-  89.4%      59/66  lib/core/api/plotter_api.dart
   90.0%      18/20  lib/features/clima/clima_repositorio.dart
+  91.6%     98/107  lib/features/ajustes/configuracoes_screen.dart
   92.0%      23/25  lib/core/dados/database_helper.dart
   92.0%    104/113  lib/app/home_shell.dart
   92.5%      62/67  lib/core/ui/app_theme.dart
   93.8%      15/16  lib/core/api/endereco_api.dart
   93.8%      76/81  lib/features/relatorios/relatorios_screen.dart
   94.2%      49/52  lib/core/dados/preferencias.dart
-  94.6%      87/92  lib/features/autenticacao/login_screen.dart
+  94.6%      88/93  lib/features/autenticacao/login_screen.dart
   95.0%    113/119  lib/features/talhoes/talhao_detail_screen.dart
   95.5%      42/44  lib/core/ui/app_feedback.dart
   96.4%      27/28  lib/core/dados/mock_data.dart
   96.5%    111/115  lib/features/lembretes/lembretes.dart
   96.8%    180/186  lib/features/clima/previsao_tempo_card.dart
   97.4%      37/38  lib/features/lembretes/notificacoes_locais.dart
-  97.7%    130/133  lib/core/dados/plotter_crud.dart
+  97.8%    134/137  lib/core/dados/plotter_crud.dart
   98.0%      48/49  lib/app/app_routes.dart
   98.0%      49/50  lib/app/plotter_app.dart
  100.0%   (16 arquivos: sessao, cofre_seguro, token_jwt, sair_da_conta,
            modelos, ajuda_screen, talhao_card, previsao_tempo e widgets de core/ui)
 
-Total: 91.7% (2377 de 2591 linhas, 44 arquivos). Mínimo exigido: 70%.
+Total: 91.9% (2390 de 2600 linhas, 44 arquivos). Mínimo exigido: 70%.
 Cobertura OK.
 ```
 
@@ -214,12 +223,12 @@ O mínimo de 70% (linhas, comandos, funções e desvios) está configurado em `b
 
 ```text
  Test Files  6 passed (6)
-      Tests  60 passed (60)
+      Tests  62 passed (62)
 -------------------|---------|----------|---------|---------|--------------------
 File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
 -------------------|---------|----------|---------|---------|--------------------
-All files          |    96.4 |    90.71 |   97.63 |    97.3 |
- src               |   93.29 |    92.61 |   94.73 |   94.28 |
+All files          |   96.44 |    90.82 |   97.63 |   97.34 |
+ src               |    93.5 |    92.81 |   94.73 |   94.47 |
  src/auth          |     100 |    96.55 |     100 |     100 |
  src/clima         |   98.63 |    91.15 |   97.67 |   99.17 |
  src/registros     |      96 |       70 |     100 |   97.82 |
@@ -235,25 +244,25 @@ Executado em 03/12/2026, no Windows 11, com Flutter 3.47.2 e Node.js 24:
 
 ```text
 $ dart format --output=none --set-exit-if-changed lib test tool
-Formatted 60 files (0 changed)
+Formatted 61 files (0 changed)
 
 $ flutter analyze
 No issues found!
 
 $ flutter test --coverage
-00:48 +119: All tests passed!
+02:00 +125: All tests passed!
 
 $ dart run tool/verificar_cobertura.dart
-Total: 91.7% (2377 de 2591 linhas, 44 arquivos). Mínimo exigido: 70%.
+Total: 91.9% (2390 de 2600 linhas, 44 arquivos). Mínimo exigido: 70%.
 Cobertura OK.
 
 $ cd backend && npm run verificar        # lint + tipos + testes com cobertura
 > eslint .                               (sem problemas)
-> tsc --noEmit                           (sem erros)
+> tsc -p tsconfig.check.json            (sem erros, inclusive nos testes)
 > vitest run --coverage
  Test Files  6 passed (6)
-      Tests  60 passed (60)
-Lines        : 97.3% ( 434/446 )
+      Tests  62 passed (62)
+Lines        : 97.34% ( 440/452 )
 ```
 
 **Teste ponta a ponta com o servidor real** (API em HTTPS com o certificado de `npm run certificado` e PostgreSQL 16 em Docker, depois do `npm run seed`):
@@ -280,7 +289,7 @@ A configuração nativa do Android (rede segura, backup desligado e plugin do co
 | App | `flutter analyze` (analisador do Dart) com `flutter_lints` | `analysis_options.yaml` |
 | App | `dart format` | Formatação oficial do Dart; a CI recusa código fora do padrão |
 | Backend | **ESLint** + **typescript-eslint** | `backend/eslint.config.js` |
-| Backend | **TypeScript** em modo `strict` (`tsc --noEmit`) | `backend/tsconfig.json` |
+| Backend | **TypeScript** em modo `strict` (`tsc -p tsconfig.check.json`: código, testes e scripts) | `backend/tsconfig.json` e `backend/tsconfig.check.json` |
 | Backend | `npm audit` | Vulnerabilidades conhecidas nas dependências (na CI) |
 
 O que foi endurecido no app nesta etapa:
@@ -301,7 +310,7 @@ A cada `push` na `main` ou *pull request*, o GitHub Actions roda dois trabalhos:
 
 ### 9.1 Pastas por funcionalidade
 
-Antes, o `lib/` era organizado por **tipo de arquivo** (`screens/`, `widgets/`, `models/`, `data/`, `state/`, `services/`): para mexer nos talhões era preciso abrir quatro pastas. Agora ele é organizado por **funcionalidade**, com uma regra de dependência simples: `app` → `features` → `core`. O `core` não conhece nenhuma funcionalidade.
+Antes, o `lib/` era organizado por **tipo de arquivo** (`screens/`, `widgets/`, `models/`, `data/`, `state/`, `services/`): para mexer nos talhões era preciso abrir quatro pastas. Agora ele é organizado por **funcionalidade**, com uma regra de dependência: o `core` **não depende de nenhuma funcionalidade**; as funcionalidades usam o `core` e a navegação de `app/` (rotas nomeadas e abas da casca); e o `app/` junta tudo. A ligação entre as funcionalidades e o `app/` vem das rotas nomeadas (Etapa 3). O próximo passo seria mover os nomes das rotas para o `core`.
 
 ```text
 lib/
@@ -350,6 +359,8 @@ Os arquivos foram movidos com `git mv`, então o histórico de cada um continua 
 | `repositorio.ts` e `validacao.ts` únicos para todos os recursos | Um por funcionalidade, mais as ferramentas comuns em `validacao.ts` |
 | Ajustes mostrava "Produtor · Fazenda Modelo" fixo | Mostra o nome e o e-mail de quem entrou |
 | Cliente da API devolvia `dynamic` | Devolve `Object?`, com conversões explícitas (modo estrito) |
+| Erro de certificado HTTPS ou de rede de baixo nível escapava sem tratamento (o app ficava "conectando…") | Viram `ApiException` com mensagem clara, e qualquer falha inesperada marca o servidor como sem conexão |
+| `Sessao.sair()` podia parar no meio se a limpeza falhasse | A limpeza é feita do melhor jeito possível e o app volta ao login mesmo assim |
 | Logo depois do login, com os dados ainda chegando, o Dashboard dizia "Nenhum talhão cadastrado" | **Esqueleto de carregamento** (Aulas 10 e 17) no Dashboard e no Histórico: `core/ui/esqueleto_carregando.dart` |
 | Confirmações e erros eram só visuais e sonoros (leitor de tela) | **Vibração** leve no sucesso e mais forte no erro (Aula 13), centralizada no `AppFeedback` |
 
@@ -361,7 +372,7 @@ Os arquivos foram movidos com `git mv`, então o histórico de cada um continua 
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test tool   # formatação
 flutter analyze                                                 # análise estática
-flutter test                                                    # 119 testes
+flutter test                                                    # 125 testes
 flutter test --coverage                                         # gera coverage/lcov.info
 dart run tool/verificar_cobertura.dart                          # tabela + mínimo de 70%
 ```
@@ -373,8 +384,8 @@ Relatório HTML da cobertura (opcional, precisa do `lcov`): `genhtml coverage/lc
 ```bash
 npm install
 npm run lint             # ESLint
-npm run typecheck        # TypeScript
-npm test                 # 60 testes
+npm run typecheck        # TypeScript (código, testes e scripts)
+npm test                 # 62 testes
 npm run test:cobertura   # testes + cobertura (relatório HTML em backend/coverage/index.html)
 npm run verificar        # os três acima de uma vez
 ```
@@ -386,7 +397,7 @@ cd backend
 cp .env.example .env
 npm run gerar-segredo          # copie o valor para JWT_SECRET no .env
 # preencha POSTGRES_PASSWORD (a mesma senha na DATABASE_URL) e SEED_USUARIO_*
-docker compose up -d
+docker compose up -d           # PostgreSQL local (porta 5433, só neste computador)
 npm run seed                   # talhões de exemplo + usuário de demonstração
 npm run dev                    # API em http://localhost:3000
 ```
@@ -428,7 +439,7 @@ A pasta `debug-info/` guarda os símbolos para ler relatórios de erro e está n
 3. **`jsonwebtoken` com algoritmo e emissor fixos na verificação:** impede o ataque de trocar o algoritmo para `none`, que tem teste próprio.
 4. **Validade de 7 dias:** o app é usado no campo, muitas vezes sem sinal. Pedir login todo dia impediria o acesso à cópia local. Para reduzir, basta mudar `JWT_EXPIRACAO`.
 5. **Apagar a cópia local ao sair:** os dados da fazenda não ficam no aparelho de quem saiu.
-6. **HTTPS conferido no próprio app, além do Android/iOS:** a regra do `EnderecoApi` vale igual nas duas plataformas e tem testes. O `network_security_config` e o ATS são a segunda camada.
+6. **HTTPS conferido no próprio app:** o cliente HTTP do Dart não consulta o `network_security_config` nem o ATS, então a regra do `EnderecoApi` é a que realmente barra o HTTP nas chamadas do app, igual nas duas plataformas e com testes. As regras do sistema protegem o código nativo e os plugins.
 7. **HTTP apenas para loopback em desenvolvimento:** `10.0.2.2` e `localhost` (com `adb reverse`) não passam por rede Wi-Fi. Por isso o endereço por IP da rede (`192.168.x.x`), que a Etapa 5 permitia, deixou de ser aceito em HTTP.
 8. **Sessão como estado global observado pelo `PlotterApp`:** qualquer tela pode encerrar a sessão (inclusive uma requisição em segundo plano), e só um lugar decide a navegação.
 9. **`mocktail`** para os mocks: mesma ideia do `mockito` da Aula 22, sem precisar de geração de código.
@@ -480,10 +491,10 @@ A pasta `debug-info/` guarda os símbolos para ler relatórios de erro e está n
 | `backend/src/seguranca.ts` | novo | HTTPS e `EXIGIR_HTTPS` |
 | `backend/src/carga-inicial.ts` | novo | Carga de exemplo e usuário de demonstração |
 | `backend/src/talhoes/`, `registros/`, `clima/` | movidos/divididos | Organização por funcionalidade |
-| `backend/src/app.ts`, `db.ts`, `server.ts`, `seed.ts`, `validacao.ts` | alterados | `helmet`, rotas protegidas, TLS do banco, tabela `usuarios` |
+| `backend/src/app.ts`, `db.ts`, `erros.ts`, `server.ts`, `seed.ts`, `validacao.ts` | alterados | `helmet`, rotas protegidas, TLS do banco, tabela `usuarios`, resposta 413 |
 | `backend/scripts/gerar-certificado.ts` | novo | Certificado HTTPS de desenvolvimento |
-| `backend/eslint.config.js`, `backend/vitest.config.ts` | novos | Lint e cobertura mínima |
-| `backend/docker-compose.yml`, `backend/.env.example` | alterados | Senha do banco fora do código; novas variáveis documentadas |
+| `backend/eslint.config.js`, `backend/vitest.config.ts`, `backend/tsconfig.check.json` | novos | Lint, cobertura mínima e checagem de tipos dos testes |
+| `backend/docker-compose.yml`, `backend/.env.example` | alterados | Senha do banco fora do código; banco acessível só pelo próprio computador, na porta 5433 (a 5432 costuma estar ocupada por outro PostgreSQL, como o do WSL); novas variáveis documentadas |
 | `backend/test/auth.test.ts`, `config.test.ts`, `seguranca.test.ts`, `carga-inicial.test.ts`, `apoio.ts` | novos | Testes da etapa |
 | `test/features/autenticacao/*`, `test/core/api/endereco_api_test.dart`, `test/features/lembretes/notificacoes_locais_test.dart`, `test/app/telas_test.dart`, `test/app/main_test.dart`, `test/apoio/*` | novos | Testes da etapa |
 | `.gitignore` | alterado | Regras presas à raiz: a anterior escondia o `Docs/etapa-03.md`. Ignora os slides, `debug-info/` e `.kotlin/` |
@@ -498,4 +509,5 @@ A pasta `debug-info/` guarda os símbolos para ler relatórios de erro e está n
 - **O limite de tentativas fica na memória do servidor:** zera ao reiniciar a API e não é compartilhado entre várias instâncias.
 - **HTTP continua permitido no desenvolvimento** para `localhost` e `10.0.2.2`. Testar no celular por Wi-Fi (IP da rede) exige HTTPS.
 - **O Supabase sem `DATABASE_SSL_CA`** usa conexão criptografada, mas sem conferir a identidade do servidor (o servidor avisa ao iniciar).
+- **Os prints de `Docs/prints/` são da Etapa 7** (antes do login com JWT): mostram a tela de login preenchida e o perfil fixo, que esta etapa substituiu.
 - **Primeiro login exige conexão.** Depois dele o app abre sem internet enquanto o token estiver no prazo.

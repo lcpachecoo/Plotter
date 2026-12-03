@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:cobertura": "vitest run --coverage",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json",
     "verificar": "npm run lint && npm run typecheck && npm run test:cobertura",
     "certificado": "tsx scripts/gerar-certificado.ts",
     "gerar-segredo": "node -e \"console.log(require('node:crypto').randomBytes(48).toString('base64url'))\""

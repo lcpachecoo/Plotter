@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -208,6 +210,78 @@ void main() {
       ),
     );
   });
+
+  test('certificado HTTPS não confiável vira "sem conexão segura"', () async {
+    // Arrange: o servidor apresenta um certificado que o aparelho recusa.
+    final crud = await abrir(client: _ClienteComFalhaDeTls());
+
+    // Act + Assert
+    await expectLater(
+      crud.sincronizar(),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.semConexao, 'semConexao', isTrue)
+            .having((e) => e.mensagem, 'mensagem', contains('conexão segura')),
+      ),
+    );
+    expect(crud.status, StatusServidor.offline);
+    await crud.fechar();
+  });
+
+  test(
+    'resposta em formato inesperado não deixa o app "conectando" para sempre',
+    () async {
+      final estranho = MockClient(
+        (_) async => http.Response(jsonEncode({'lista': 'não'}), 200),
+      );
+      final crud = await abrir(client: estranho);
+
+      await expectLater(crud.sincronizar(), throwsA(anything));
+      expect(crud.status, StatusServidor.offline);
+      await crud.fechar();
+    },
+  );
+
+  test(
+    'sincronização que termina depois de "Sair" não grava os dados',
+    () async {
+      // Arrange: a resposta do servidor fica pendente.
+      servidor.talhoes[1] = {
+        'id': 1,
+        'nome': 'Talhão do servidor',
+        'cultura': 'Soja',
+        'areaHa': 10.0,
+        'estagio': '',
+        'pivo': '',
+        'status': 'feito',
+      };
+      final liberar = Completer<void>();
+      final crud = await abrir(
+        client: MockClient((req) async {
+          await liberar.future;
+          return servidor.responder(req);
+        }),
+      );
+
+      // Act: o usuário sai enquanto os dados ainda estão chegando.
+      final sincronizacao = crud.sincronizar();
+      await crud.limparCopiaLocal();
+      liberar.complete();
+      await sincronizacao;
+
+      // Assert
+      expect(crud.talhoes, isEmpty);
+      await crud.fechar();
+    },
+  );
+}
+
+/// Cliente HTTP que falha no aperto de mão do TLS, como acontece com um
+/// certificado vencido, autoassinado ou de uma rede que intercepta o tráfego.
+class _ClienteComFalhaDeTls extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      Future.error(const HandshakeException('CERTIFICATE_VERIFY_FAILED'));
 }
 
 /// Imita as rotas da API (`backend/src/routes`) guardando tudo em mapas.

@@ -36,6 +36,12 @@ export const tratarErros: ErrorRequestHandler = (erro, _req, res, _next) => {
     return;
   }
 
+  // Corpo maior que o limite de 100 kb (express.json).
+  if (erro?.type === 'entity.too.large') {
+    res.status(413).json({ erro: 'Os dados enviados são grandes demais.' });
+    return;
+  }
+
   // Qualquer outra falha (ex.: banco fora do ar): o detalhe fica no log do
   // servidor e o cliente recebe só uma mensagem genérica.
   console.error(erro);

@@ -51,6 +51,10 @@ class PlotterCrud extends ChangeNotifier {
   StatusServidor _status;
   DateTime? _ultimaSincronizacao;
 
+  /// Muda a cada [limparCopiaLocal]. Uma sincronização que começou antes de
+  /// o usuário sair não grava os dados dela depois da saída.
+  int _geracao = 0;
+
   /// Abre o banco e já carrega os dados gravados (recuperação dos dados ao
   /// reiniciar o aplicativo).
   static Future<PlotterCrud> abrir({
@@ -117,9 +121,12 @@ class PlotterCrud extends ChangeNotifier {
     final api = _api;
     if (api == null) return carregar();
 
+    final geracao = _geracao;
     final (talhoes, registros) = await _chamar(
       () async => (await api.listarTalhoes(), await api.listarRegistros()),
     );
+    // O usuário saiu da conta enquanto os dados chegavam: descarta-os.
+    if (geracao != _geracao) return;
 
     // Transação: a cópia local nunca fica pela metade.
     await _db.transaction((txn) async {
@@ -295,6 +302,7 @@ class PlotterCrud extends ChangeNotifier {
   /// Apaga a cópia local dos dados (Etapa 8: ao sair da conta, os dados da
   /// fazenda não ficam no aparelho).
   Future<void> limparCopiaLocal() async {
+    _geracao++;
     await _db.transaction((txn) async {
       await txn.delete('registros');
       await txn.delete('talhoes');
@@ -320,6 +328,11 @@ class PlotterCrud extends ChangeNotifier {
       _mudarStatus(
         erro.semConexao ? StatusServidor.offline : StatusServidor.conectado,
       );
+      rethrow;
+    } catch (_) {
+      // Falha inesperada (ex.: resposta em formato errado): o app não fica
+      // "conectando…" para sempre; mostra o aviso com "Tentar de novo".
+      _mudarStatus(StatusServidor.offline);
       rethrow;
     }
   }

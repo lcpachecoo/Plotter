@@ -40,14 +40,14 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - **Token no cofre do sistema** (`flutter_secure_storage`: Android Keystore / iOS Keychain), nunca no `shared_preferences`. Sessão expirada ou recusada pelo servidor volta ao login de qualquer tela, e **Sair da conta** apaga o token e a cópia local dos dados
 - **Nenhuma credencial no código:** a tela de login abre vazia; `JWT_SECRET`, senha do banco, chave do OpenWeatherMap e usuário de demonstração ficam no `backend/.env`, e o servidor não sobe se faltar algo ou se o segredo for fraco
 - **HTTPS obrigatório:** o app recusa `http://` fora do computador de desenvolvimento (`localhost`/`10.0.2.2`) e em qualquer build de release; Android com `network_security_config` e iOS com App Transport Security; a API atende em HTTPS (`npm run certificado`), envia HSTS e pode recusar HTTP em produção (`EXIGIR_HTTPS`)
-- **179 testes automatizados** (119 no app, 60 no backend) no padrão AAA e com mocks: **91,7% de cobertura no app e 97,3% no backend**, com mínimo de 70% verificado automaticamente
+- **187 testes automatizados** (125 no app, 62 no backend) no padrão AAA e com mocks: **91,9% de cobertura no app e 97,3% no backend**, com mínimo de 70% verificado automaticamente
 - **Análise estática:** `flutter analyze` em modo estrito e `dart format` no app; ESLint, TypeScript estrito e `npm audit` no backend; tudo roda no GitHub Actions a cada envio
 - **Organização por funcionalidade** (`lib/features/...`, `backend/src/auth`, `talhoes`, `registros`, `clima`) e responsabilidades separadas (sessão, clima, configuração)
 - Detalhes, resultados dos testes e roteiro em [`Docs/etapa-08.md`](Docs/etapa-08.md)
 
 ### Estado global e lembretes de aplicações (Etapa 7)
 
-- **Estado global** com o mecanismo do próprio Flutter (`ChangeNotifier` + `InheritedNotifier`), no mesmo padrão do `PlotterCrud`: `Preferencias` (`lib/state/preferencias.dart`) e `Lembretes` (`lib/state/lembretes.dart`) ficam acima do `MaterialApp` e são vistos por todas as telas
+- **Estado global** com o mecanismo do próprio Flutter (`ChangeNotifier` + `InheritedNotifier`), no mesmo padrão do `PlotterCrud`: `Preferencias` (`lib/core/dados/preferencias.dart`) e `Lembretes` (`lib/features/lembretes/lembretes.dart`) ficam acima do `MaterialApp` e são vistos por todas as telas
 - **Avisos lidos** deixaram de ser variáveis da tela de Notificações: o sino do Dashboard e o do menu lateral mostram só os **não lidos**, atualizados na hora, e a leitura continua valendo depois de fechar o app. Se a situação do talhão muda, o aviso volta a aparecer como não lido
 - **Preferências de Ajustes** (lembretes, economia de dados) são compartilhadas e gravadas no aparelho com `shared_preferences`
 - **Recurso nativo: notificações locais** (`flutter_local_notifications`). Cada aplicação agendada gera um aviso do sistema às 7h do dia, que funciona sem internet e com o app fechado. Os lembretes são refeitos sozinhos a cada cadastro, edição, exclusão ou sincronização, e tocar no aviso abre o talhão
@@ -78,17 +78,17 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 ### Persistência local (Etapa 4)
 
 - Banco **SQLite** (`sqflite`) com as tabelas `talhoes` e `registros`, ligadas por chave estrangeira com exclusão em cascata
-- Todas as operações (criar, recuperar, atualizar e remover) centralizadas em `lib/data/plotter_crud.dart`; as telas não executam SQL
+- Todas as operações (criar, recuperar, atualizar e remover) centralizadas em `lib/core/dados/plotter_crud.dart`; as telas não executam SQL
 - Os dados são carregados antes da primeira tela e continuam disponíveis após fechar e reabrir o aplicativo
-- Na primeira execução o banco recebe uma carga de exemplo (`lib/data/mock_data.dart`), que não se repete
+- Na Etapa 4, a primeira execução gravava uma carga de exemplo (`lib/core/dados/mock_data.dart`). Desde a Etapa 5 a carga de exemplo fica no servidor (`npm run seed`), e o banco do aparelho é a cópia dos dados recebidos
 - A última e a próxima aplicação de cada talhão são calculadas a partir dos registros gravados
 - Detalhes, estrutura das tabelas e roteiro de verificação em [`Docs/etapa-04.md`](Docs/etapa-04.md)
 
 ### Navegação, UX e acessibilidade (Etapa 3)
 
-- Rotas nomeadas centralizadas em `lib/routes/app_routes.dart`, com tratamento de rota desconhecida
+- Rotas nomeadas centralizadas em `lib/app/app_routes.dart`, com tratamento de rota desconhecida
 - Retorno consistente: seta na barra superior, botão voltar do aparelho, confirmação antes de descartar formulários e antes de fechar o app
-- Feedback visual padronizado em `lib/utils/app_feedback.dart`: mensagens de sucesso/erro/aviso, carregamento, diálogos de confirmação e estados vazios
+- Feedback visual padronizado em `lib/core/ui/app_feedback.dart`: mensagens de sucesso/erro/aviso, carregamento, diálogos de confirmação e estados vazios
 - Lei de Fitts: alvos de toque de no mínimo 48 dp, ação principal em botão flutuante e navegação na borda inferior
 - Contraste mínimo de 4,5:1 em todos os textos, situação indicada por cor + ícone + texto e suporte ao tamanho de fonte do sistema
 - Suporte a leitores de tela: rótulos descritivos, cabeçalhos navegáveis, anúncio de trocas de aba e filtros, e interface localizada em português
@@ -156,7 +156,7 @@ Detalhes completos em [`Docs/proposta.md`](Docs/proposta.md), [`Docs/etapa-02.md
 | Banco local (offline) | SQLite (`sqflite`) — Etapa 4; cópia local dos dados do servidor desde a Etapa 5 |
 | Comunicação app ↔ API | REST/JSON com o pacote `http` |
 | API externa | OpenWeatherMap (previsão do tempo) — Etapa 6, consultado pelo backend |
-| Estado global | `ChangeNotifier` + `InheritedNotifier` (Flutter) — `PlotterCrud`, `Preferencias` e `Lembretes` |
+| Estado global | `ChangeNotifier` + `InheritedNotifier` (Flutter) — `Sessao`, `PlotterCrud`, `Preferencias` e `Lembretes` |
 | Preferências no aparelho | `shared_preferences` — Etapa 7 |
 | Recurso nativo | Notificações locais (`flutter_local_notifications` + `timezone`) — Etapa 7 |
 | Autenticação | JWT (`jsonwebtoken`) e hash scrypt no backend; token no `flutter_secure_storage` (Keystore/Keychain) — Etapa 8 |
@@ -175,7 +175,7 @@ cd backend
 npm install
 cp .env.example .env        # veja abaixo o que preencher
 npm run gerar-segredo       # copie o valor gerado para JWT_SECRET no .env
-docker compose up -d        # PostgreSQL local
+docker compose up -d        # PostgreSQL local (porta 5433, só neste computador)
 npm run seed                # carga de exemplo + usuário de demonstração
 npm run dev                 # API em http://localhost:3000
 ```
@@ -206,9 +206,9 @@ Verificações automatizadas (as mesmas que rodam no GitHub Actions a cada envio
 ```bash
 flutter analyze                              # análise estática (modo estrito)
 dart format --output=none --set-exit-if-changed lib test tool
-flutter test --coverage                      # 119 testes: login, segurança, navegação, persistência, API, clima, lembretes...
+flutter test --coverage                      # 125 testes: login, segurança, navegação, persistência, API, clima, lembretes...
 dart run tool/verificar_cobertura.dart       # cobertura por arquivo + mínimo de 70%
-cd backend && npm run verificar              # ESLint + TypeScript + 60 testes com cobertura mínima de 70%
+cd backend && npm run verificar              # ESLint + TypeScript + 62 testes com cobertura mínima de 70%
 ```
 
 O roteiro de teste manual da navegação está em [`Docs/etapa-03.md`](Docs/etapa-03.md#8-instruções-para-execução-e-teste-da-navegação), o da persistência (incluindo fechar e reabrir o app) em [`Docs/etapa-04.md`](Docs/etapa-04.md#8-verificação-da-persistência-após-encerrar-e-reabrir-o-app), o do fluxo completo com o backend em [`Docs/etapa-05.md`](Docs/etapa-05.md#3-passo-a-passo-para-executar-o-fluxo), o da previsão do tempo em [`Docs/etapa-06.md`](Docs/etapa-06.md#82-roteiro-de-teste-manual), o do estado global e dos lembretes em [`Docs/etapa-07.md`](Docs/etapa-07.md#102-roteiro-de-teste-manual) e o do login e da segurança em [`Docs/etapa-08.md`](Docs/etapa-08.md#104-roteiro-de-teste-manual-da-segurança).
@@ -255,4 +255,4 @@ Plotter/
 
 Consulte a proposta técnica/comercial completa em [`Docs/proposta.md`](Docs/proposta.md), a documentação da Etapa 2 em [`Docs/etapa-02.md`](Docs/etapa-02.md), a da Etapa 3 (navegação, UX e acessibilidade) em [`Docs/etapa-03.md`](Docs/etapa-03.md) a da Etapa 4 (persistência local) em [`Docs/etapa-04.md`](Docs/etapa-04.md), a da Etapa 5 (backend e fluxo completo) em [`Docs/etapa-05.md`](Docs/etapa-05.md) a da Etapa 6 (integração com o serviço externo de previsão do tempo) em [`Docs/etapa-06.md`](Docs/etapa-06.md) a da Etapa 7 (estado global e lembretes pelas notificações do aparelho) em [`Docs/etapa-07.md`](Docs/etapa-07.md) e a da Etapa 8 (segurança, testes e qualidade de código) em [`Docs/etapa-08.md`](Docs/etapa-08.md).
 
-Prints do app em funcionamento (fluxo principal, lembretes e tratamento de falhas), capturados em um celular Android real, estão em [`Docs/prints/`](Docs/prints/README.md).
+Prints do app em funcionamento (fluxo principal, lembretes e tratamento de falhas), capturados em um celular Android real **na Etapa 7** (antes do login com JWT), estão em [`Docs/prints/`](Docs/prints/README.md).

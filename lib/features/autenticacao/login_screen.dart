@@ -51,6 +51,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _entrar() async {
+    // O "Enter" do teclado não pode enviar um segundo login enquanto o
+    // primeiro ainda está em andamento.
+    if (_entrando) return;
+
     // Validação com mensagem clara em cada campo; se algo falhar, o usuário
     // recebe também um aviso global (visual e por leitor de tela).
     if (!(_formKey.currentState?.validate() ?? false)) {
@@ -213,7 +217,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Divider(),
                     const SizedBox(height: 12),
                     Text(
-                      'Perfis de acesso: Produtor, Gerente e Operador de campo.',
+                      'O acesso de cada pessoa da fazenda é criado pelo gerente.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

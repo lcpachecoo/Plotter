@@ -28,7 +28,7 @@ describe('carregarConfig', () => {
 
     expect(config).toMatchObject({
       porta: 3000,
-      host: '0.0.0.0',
+      host: '127.0.0.1', // só o próprio computador
       banco: { url: AMBIENTE_VALIDO.DATABASE_URL },
       token: { segredo: SEGREDO, expiracao: '7d' },
       exigirHttps: false,
@@ -92,6 +92,18 @@ describe('avisosDeSeguranca', () => {
   it('não avisa com HTTPS próprio em desenvolvimento', () => {
     const config = carregarConfig({ ...AMBIENTE_VALIDO, TLS_CERT_FILE: 'a.pem', TLS_KEY_FILE: 'b.pem' });
     expect(avisosDeSeguranca(config, 'development')).toEqual([]);
+  });
+
+  it('avisa quando a senha do banco ainda é a do .env.example', () => {
+    const config = carregarConfig({
+      ...AMBIENTE_VALIDO,
+      DATABASE_URL: 'postgres://plotter:troque-esta-senha@localhost:5433/plotter',
+      TLS_CERT_FILE: 'a.pem',
+      TLS_KEY_FILE: 'b.pem',
+    });
+    const avisos = avisosDeSeguranca(config, 'development');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain('POSTGRES_PASSWORD');
   });
 
   it('avisa quando o certificado do Supabase não é conferido', () => {

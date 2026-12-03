@@ -36,11 +36,16 @@ class PlotterApp extends StatefulWidget {
 class _PlotterAppState extends State<PlotterApp> {
   final _navegador = GlobalKey<NavigatorState>();
   late final _clima = ClimaRepositorio(widget.crud);
-  late bool _autenticada = widget.sessao.autenticada;
+
+  /// Situação da sessão vista na última notificação. Lida já no initState:
+  /// com o app aberto por uma sessão salva, a primeira notificação pode ser
+  /// justamente a saída, e é preciso saber que antes havia alguém conectado.
+  bool _autenticada = false;
 
   @override
   void initState() {
     super.initState();
+    _autenticada = widget.sessao.autenticada;
     widget.sessao.addListener(_aoMudarSessao);
   }
 

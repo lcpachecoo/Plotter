@@ -78,13 +78,18 @@ void main() {
     });
 
     test('se o cofre falhar, a sessão vale só até fechar o app', () async {
+      // Arrange: o Keystore recusa a gravação.
+      registerFallbackValue(usuarioDeTeste);
       final cofre = _CofreMock();
-      when(() => cofre.salvar(any(), usuarioDeTeste))
+      when(() => cofre.salvar(any(), any()))
           .thenThrow(Exception('Keystore indisponível'));
       final semCofre = Sessao(api: api, cofre: cofre);
 
+      // Act
       await semCofre.entrar(emailDeTeste, senhaDeTeste);
 
+      // Assert: tentou gravar, falhou, e o login vale assim mesmo.
+      verify(() => cofre.salvar(servidor.token, any())).called(1);
       expect(semCofre.autenticada, isTrue);
     });
 
@@ -118,6 +123,7 @@ void main() {
 
       expect(sessao.autenticada, isFalse);
       expect(await CofreSeguro().ler(), isNull);
+      expect(crud.talhoes, isEmpty, reason: 'os dados também saem do aparelho');
       expect(sessao.consumirAviso(), Sessao.avisoSessaoExpirada);
       expect(
         sessao.consumirAviso(),
@@ -172,6 +178,26 @@ void main() {
       expect(sessao.autenticada, isFalse);
       expect(sessao.consumirAviso(), Sessao.avisoSessaoExpirada);
     });
+
+    test(
+      'mesmo se a limpeza falhar, a sessão termina e o app é avisado',
+      () async {
+        registerFallbackValue(usuarioDeTeste);
+        final cofre = _CofreMock();
+        when(() => cofre.salvar(any(), any())).thenAnswer((_) async {});
+        when(cofre.apagar).thenThrow(Exception('Keystore indisponível'));
+        final comFalha = Sessao(api: api, cofre: cofre);
+        await comFalha.entrar(emailDeTeste, senhaDeTeste);
+        var avisado = false;
+        comFalha.addListener(() => avisado = true);
+
+        await comFalha.sair();
+
+        expect(comFalha.autenticada, isFalse);
+        expect(api.temToken, isFalse);
+        expect(avisado, isTrue);
+      },
+    );
 
     test('sair sem estar conectado não faz nada', () async {
       await sessao.sair();

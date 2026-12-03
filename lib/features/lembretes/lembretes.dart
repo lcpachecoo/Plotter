@@ -32,7 +32,7 @@ class Lembrete {
 /// Acesso ao recurso nativo de notificações.
 ///
 /// A implementação real (`NotificacoesLocais`, em
-/// `lib/services/notificacoes_locais.dart`) usa o plugin
+/// `lib/features/lembretes/notificacoes_locais.dart`) usa o plugin
 /// `flutter_local_notifications`. Os testes usam uma versão falsa, que
 /// simula permissão negada, falhas e toques sem precisar de um aparelho.
 abstract interface class CanalNotificacoes {

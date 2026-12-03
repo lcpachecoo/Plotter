@@ -54,7 +54,10 @@ class Sessao extends ChangeNotifier {
 
     final expiraEm = expiracaoDoJwt(salva.token);
     if (expiraEm == null || !expiraEm.isAfter(_relogio())) {
+      // Mesma limpeza da saída: ninguém está conectado, então os dados da
+      // fazenda também não ficam no aparelho.
       await _cofre.apagar();
+      await _crud?.limparCopiaLocal();
       _aviso = avisoSessaoExpirada;
       return;
     }
@@ -94,9 +97,16 @@ class Sessao extends ChangeNotifier {
     _api?.usarToken(null);
     _usuario = null;
     _aviso = aviso;
-    await _cofre.apagar();
-    await _crud?.limparCopiaLocal();
-    notifyListeners();
+    try {
+      await _cofre.apagar();
+      await _crud?.limparCopiaLocal();
+    } catch (erro) {
+      // A limpeza é feita do melhor jeito possível; mesmo que ela falhe, o
+      // token já saiu da memória e o app precisa voltar ao login.
+      debugPrint('Falha ao limpar os dados da sessão (${erro.runtimeType}).');
+    } finally {
+      notifyListeners();
+    }
   }
 
   /// Mensagem a exibir na tela de login (ex.: sessão expirada), entregue uma

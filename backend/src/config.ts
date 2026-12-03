@@ -43,6 +43,7 @@ export class ErroDeConfiguracao extends Error {
 // conseguiria fabricar tokens válidos.
 export const TAMANHO_MINIMO_SEGREDO = 32;
 const SEGREDO_DE_EXEMPLO = 'troque-por-um-segredo-aleatorio';
+const SENHA_DO_BANCO_DE_EXEMPLO = 'troque-esta-senha';
 
 type Ambiente = Record<string, string | undefined>;
 
@@ -96,7 +97,9 @@ export function carregarConfig(env: Ambiente = process.env): Config {
 
   return {
     porta,
-    host: texto(env.HOST) ?? '0.0.0.0',
+    // Padrão: só o próprio computador. O emulador (10.0.2.2) e o celular com
+    // `adb reverse` chegam por ele; use 0.0.0.0 só com HTTPS na rede.
+    host: texto(env.HOST) ?? '127.0.0.1',
     banco: banco!,
     token: { segredo, expiracao },
     tls: certificado && chave ? { certificado, chave } : undefined,
@@ -118,6 +121,9 @@ export function avisosDeSeguranca(config: Config, ambiente = process.env.NODE_EN
   }
   if (ambiente === 'production' && !config.exigirHttps) {
     avisos.push('Em produção defina EXIGIR_HTTPS=true para recusar conexões sem HTTPS.');
+  }
+  if (config.banco.url.includes(SENHA_DO_BANCO_DE_EXEMPLO)) {
+    avisos.push('A senha do banco ainda é a do .env.example. Troque POSTGRES_PASSWORD e a DATABASE_URL.');
   }
   if (ehSupabase(config.banco.url) && !config.banco.certificadoCa) {
     avisos.push(
