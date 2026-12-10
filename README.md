@@ -99,6 +99,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - Sair da conta apaga o token do aparelho, mas não o invalida no servidor: um token copiado antes vale até expirar (7 dias). O app também não usa *certificate pinning*.
 - Todos os usuários veem a mesma fazenda, sem perfis com permissões diferentes. Os usuários são criados pelo `npm run seed`, sem tela de cadastro nem de troca de senha.
 - Em desenvolvimento a API pode rodar em HTTP, mas o app só aceita isso para `localhost`/`10.0.2.2` (emulador ou celular por USB). Por Wi-Fi ou em produção, é preciso HTTPS.
+- A API está hospedada no plano gratuito do Render, que "dorme" após 15 minutos sem uso: a primeira requisição depois disso pode levar até 1 minuto (o app espera até 60 s antes de mostrar "O servidor demorou para responder").
 - Se dois aparelhos editarem o mesmo item, prevalece a última gravação (sem detecção de conflito).
 - A previsão do tempo usa uma única localização para a fazenda inteira, cobre só os próximos 5 dias e não fica disponível sem conexão.
 - Os lembretes têm horário fixo (7h), entrega aproximada e valem só para aplicações agendadas (talhões pendentes sem data não geram aviso do sistema).

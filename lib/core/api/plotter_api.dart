@@ -57,7 +57,9 @@ class PlotterApi {
   PlotterApi({
     required this.baseUrl,
     http.Client? client,
-    this.tempoLimite = const Duration(seconds: 8),
+    // 60 s: no plano gratuito do Render a API "dorme" sem uso e leva de 30 a
+    // 60 s para acordar. Com 8 s, a primeira requisição sempre esgotava.
+    this.tempoLimite = const Duration(seconds: 60),
   }) : _client = client ?? http.Client();
 
   /// Endereço da API já conferido por `EnderecoApi.validar` (HTTPS fora do
