@@ -13,7 +13,7 @@ Integrar o que foi construído nas Etapas 2 a 4 (interface, navegação, feedbac
 | **App Flutter** (`lib/`) | Interface, navegação, validação dos formulários para orientar o usuário, feedback das operações e cópia local dos dados (SQLite) para consulta sem internet. |
 | **API Node.js** (`backend/`) | Fonte oficial dos dados: regras de validação definitivas, gravação no PostgreSQL e integridade entre talhões e registros. |
 
-A tecnologia é a definida na proposta (`Docs/proposta.md`, seção 9) e no README: **Node.js + Express + TypeScript** com **PostgreSQL**. O banco pode ser o PostgreSQL local (Docker) ou o do **Supabase**; a API é a mesma e muda apenas a `DATABASE_URL`.
+A tecnologia é a definida na proposta (`docs/proposta.md`, seção 9) e no README: **Node.js + Express + TypeScript** com **PostgreSQL**. O banco pode ser o PostgreSQL local (Docker) ou o do **Supabase**; a API é a mesma e muda apenas a `DATABASE_URL`.
 
 ## 2. Fluxo Completo de Negócio Implementado
 

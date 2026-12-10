@@ -88,4 +88,4 @@ Para rodar os testes automatizados (smoke test de login e navegação): `flutter
 
 ## 9. Evidências
 
-Capturas de tela podem ser adicionadas neste diretório (`Docs/`) como evidência visual complementar, sem substituir o código-fonte da aplicação.
+Capturas de tela podem ser adicionadas neste diretório (`docs/`) como evidência visual complementar, sem substituir o código-fonte da aplicação.

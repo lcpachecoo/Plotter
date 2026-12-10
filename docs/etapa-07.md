@@ -187,7 +187,7 @@ flutter run                              # emulador/aparelho Android 13+ de pref
 
 ### 10.3 Evidências em execução
 
-Os prints deste roteiro, feitos em um celular Android 17 real por depuração USB, estão em [`Docs/prints/`](prints/README.md). Eles incluem o pedido de permissão do sistema, os lembretes ativos, o sino zerado depois da leitura, as notificações bloqueadas e o servidor fora do ar. O alarme criado no Android ao ativar os lembretes está em [`Docs/prints/alarme-agendado.txt`](prints/alarme-agendado.txt).
+Os prints deste roteiro, feitos em um celular Android 17 real por depuração USB, estão em [`docs/prints/`](prints/README.md). Eles incluem o pedido de permissão do sistema, os lembretes ativos, o sino zerado depois da leitura, as notificações bloqueadas e o servidor fora do ar. O alarme criado no Android ao ativar os lembretes está em [`docs/prints/alarme-agendado.txt`](prints/alarme-agendado.txt).
 
 ### 10.4 Testes automatizados
 

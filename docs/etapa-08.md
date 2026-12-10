@@ -497,8 +497,8 @@ A pasta `debug-info/` guarda os símbolos para ler relatórios de erro e está n
 | `backend/docker-compose.yml`, `backend/.env.example` | alterados | Senha do banco fora do código; banco acessível só pelo próprio computador, na porta 5433 (a 5432 costuma estar ocupada por outro PostgreSQL, como o do WSL); novas variáveis documentadas |
 | `backend/test/auth.test.ts`, `config.test.ts`, `seguranca.test.ts`, `carga-inicial.test.ts`, `apoio.ts` | novos | Testes da etapa |
 | `test/features/autenticacao/*`, `test/core/api/endereco_api_test.dart`, `test/features/lembretes/notificacoes_locais_test.dart`, `test/app/telas_test.dart`, `test/app/main_test.dart`, `test/apoio/*` | novos | Testes da etapa |
-| `.gitignore` | alterado | Regras presas à raiz: a anterior escondia o `Docs/etapa-03.md`. Ignora os slides, `debug-info/` e `.kotlin/` |
-| `Docs/etapa-03.md` | adicionado | Existia desde a Etapa 3, mas o `.gitignore` o deixava fora do repositório |
+| `.gitignore` | alterado | Regras presas à raiz: a anterior escondia o `docs/etapa-03.md`. Ignora os slides, `debug-info/` e `.kotlin/` |
+| `docs/etapa-03.md` | adicionado | Existia desde a Etapa 3, mas o `.gitignore` o deixava fora do repositório |
 | `README.md` | alterado | Etapa 8, execução com login e qualidade |
 
 ## 13. Limitações Conhecidas
@@ -509,5 +509,5 @@ A pasta `debug-info/` guarda os símbolos para ler relatórios de erro e está n
 - **O limite de tentativas fica na memória do servidor:** zera ao reiniciar a API e não é compartilhado entre várias instâncias.
 - **HTTP continua permitido no desenvolvimento** para `localhost` e `10.0.2.2`. Testar no celular por Wi-Fi (IP da rede) exige HTTPS.
 - **O Supabase sem `DATABASE_SSL_CA`** usa conexão criptografada, mas sem conferir a identidade do servidor (o servidor avisa ao iniciar).
-- **Os prints de `Docs/prints/` são da Etapa 7** (antes do login com JWT): mostram a tela de login preenchida e o perfil fixo, que esta etapa substituiu.
+- **Os prints de `docs/prints/` são da Etapa 7** (antes do login com JWT): mostram a tela de login preenchida e o perfil fixo, que esta etapa substituiu.
 - **Primeiro login exige conexão.** Depois dele o app abre sem internet enquanto o token estiver no prazo.

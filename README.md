@@ -43,7 +43,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - **187 testes automatizados** (125 no app, 62 no backend) no padrão AAA e com mocks: **91,9% de cobertura no app e 97,3% no backend**, com mínimo de 70% verificado automaticamente
 - **Análise estática:** `flutter analyze` em modo estrito e `dart format` no app; ESLint, TypeScript estrito e `npm audit` no backend; tudo roda no GitHub Actions a cada envio
 - **Organização por funcionalidade** (`lib/features/...`, `backend/src/auth`, `talhoes`, `registros`, `clima`) e responsabilidades separadas (sessão, clima, configuração)
-- Detalhes, resultados dos testes e roteiro em [`Docs/etapa-08.md`](Docs/etapa-08.md)
+- Detalhes, resultados dos testes e roteiro em [`docs/etapa-08.md`](docs/etapa-08.md)
 
 ### Estado global e lembretes de aplicações (Etapa 7)
 
@@ -53,7 +53,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - **Recurso nativo: notificações locais** (`flutter_local_notifications`). Cada aplicação agendada gera um aviso do sistema às 7h do dia, que funciona sem internet e com o app fechado. Os lembretes são refeitos sozinhos a cada cadastro, edição, exclusão ou sincronização, e tocar no aviso abre o talhão
 - **Permissões:** `POST_NOTIFICATIONS` (pedida só quando o usuário liga os lembretes, no Android 13+) e `RECEIVE_BOOT_COMPLETED` (reagendar após reiniciar). Sem alarme exato
 - **Falhas tratadas:** permissão negada (mensagem com atalho para as configurações), permissão retirada depois (aviso e retorno automático ao liberar), falha ao agendar ("Tentar de novo") e aparelho sem suporte (recurso indisponível, resto do app normal)
-- Estados globais, justificativa, permissões, fluxo, falhas e roteiro de teste em [`Docs/etapa-07.md`](Docs/etapa-07.md)
+- Estados globais, justificativa, permissões, fluxo, falhas e roteiro de teste em [`docs/etapa-07.md`](docs/etapa-07.md)
 
 ### Previsão do tempo — serviço externo (Etapa 6)
 
@@ -63,7 +63,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - No formulário de registro, a previsão da data escolhida aparece logo abaixo do campo de data
 - Estados tratados: carregando, sucesso, erro (com "Tentar de novo") e ausência de dados (sem previsão ou data além dos 5 dias)
 - Erros do serviço externo (não configurado, chave inválida, limite de consultas, demora, fora do ar) viram mensagens claras no app; cache de 30 min no servidor e de 10 min no app
-- Serviço, endpoints, formato dos dados, configuração e roteiro de teste em [`Docs/etapa-06.md`](Docs/etapa-06.md)
+- Serviço, endpoints, formato dos dados, configuração e roteiro de teste em [`docs/etapa-06.md`](docs/etapa-06.md)
 
 ### Backend e integração (Etapa 5)
 
@@ -73,7 +73,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - O SQLite do aparelho virou a cópia local dos dados do servidor: sem internet, o app continua exibindo os últimos dados recebidos e avisa que está sem conexão
 - "Puxar para atualizar" no Dashboard e "Sincronizar agora" em Ajustes baixam os dados do servidor
 - Mensagens claras para servidor fora do ar, tempo esgotado, item já excluído e erro interno
-- Fluxo, endpoints, tratamento de erros, decisões técnicas e roteiro de teste em [`Docs/etapa-05.md`](Docs/etapa-05.md)
+- Fluxo, endpoints, tratamento de erros, decisões técnicas e roteiro de teste em [`docs/etapa-05.md`](docs/etapa-05.md)
 
 ### Persistência local (Etapa 4)
 
@@ -82,7 +82,7 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - Os dados são carregados antes da primeira tela e continuam disponíveis após fechar e reabrir o aplicativo
 - Na Etapa 4, a primeira execução gravava uma carga de exemplo (`lib/core/dados/mock_data.dart`). Desde a Etapa 5 a carga de exemplo fica no servidor (`npm run seed`), e o banco do aparelho é a cópia dos dados recebidos
 - A última e a próxima aplicação de cada talhão são calculadas a partir dos registros gravados
-- Detalhes, estrutura das tabelas e roteiro de verificação em [`Docs/etapa-04.md`](Docs/etapa-04.md)
+- Detalhes, estrutura das tabelas e roteiro de verificação em [`docs/etapa-04.md`](docs/etapa-04.md)
 
 ### Navegação, UX e acessibilidade (Etapa 3)
 
@@ -144,7 +144,7 @@ Login
 
 As quatro seções principais ficam sempre acessíveis pela barra inferior (celular) ou pelo menu lateral (tablet e telas largas); as demais telas são empilhadas sobre elas e fechadas pela seta "Voltar" ou pelo botão voltar do aparelho.
 
-Detalhes completos em [`Docs/proposta.md`](Docs/proposta.md), [`Docs/etapa-02.md`](Docs/etapa-02.md), [`Docs/etapa-03.md`](Docs/etapa-03.md), [`Docs/etapa-04.md`](Docs/etapa-04.md), [`Docs/etapa-05.md`](Docs/etapa-05.md), [`Docs/etapa-06.md`](Docs/etapa-06.md), [`Docs/etapa-07.md`](Docs/etapa-07.md) e [`Docs/etapa-08.md`](Docs/etapa-08.md).
+Detalhes completos em [`docs/proposta.md`](docs/proposta.md), [`docs/etapa-02.md`](docs/etapa-02.md), [`docs/etapa-03.md`](docs/etapa-03.md), [`docs/etapa-04.md`](docs/etapa-04.md), [`docs/etapa-05.md`](docs/etapa-05.md), [`docs/etapa-06.md`](docs/etapa-06.md), [`docs/etapa-07.md`](docs/etapa-07.md) e [`docs/etapa-08.md`](docs/etapa-08.md).
 
 ## Tecnologias
 
@@ -180,7 +180,7 @@ npm run seed                # carga de exemplo + usuário de demonstração
 npm run dev                 # API em http://localhost:3000
 ```
 
-No `.env`, preencha: `POSTGRES_PASSWORD` (a mesma senha que aparece na `DATABASE_URL`), `JWT_SECRET` e o usuário de demonstração (`SEED_USUARIO_NOME`, `SEED_USUARIO_EMAIL` e `SEED_USUARIO_SENHA`, com no mínimo 8 caracteres). O servidor explica o que falta se algo não estiver preenchido. Para a API em HTTPS: `npm run certificado` e as variáveis `TLS_CERT_FILE`/`TLS_KEY_FILE` ([`Docs/etapa-08.md`](Docs/etapa-08.md#10-instruções-para-executar-os-testes-e-as-ferramentas-de-qualidade)).
+No `.env`, preencha: `POSTGRES_PASSWORD` (a mesma senha que aparece na `DATABASE_URL`), `JWT_SECRET` e o usuário de demonstração (`SEED_USUARIO_NOME`, `SEED_USUARIO_EMAIL` e `SEED_USUARIO_SENHA`, com no mínimo 8 caracteres). O servidor explica o que falta se algo não estiver preenchido. Para a API em HTTPS: `npm run certificado` e as variáveis `TLS_CERT_FILE`/`TLS_KEY_FILE` ([`docs/etapa-08.md`](docs/etapa-08.md#10-instruções-para-executar-os-testes-e-as-ferramentas-de-qualidade)).
 
 **2. App** (em outro terminal, na raiz do projeto):
 
@@ -199,7 +199,7 @@ flutter build apk --release --obfuscate --split-debug-info=debug-info --dart-def
 
 Para verificar dispositivos disponíveis: `flutter devices`.
 
-**Previsão do tempo:** crie uma conta gratuita no [OpenWeatherMap](https://home.openweathermap.org/users/sign_up), copie a chave em *API keys* e coloque-a em `OPENWEATHER_API_KEY` no `backend/.env`, junto com as coordenadas da fazenda (`FAZENDA_LAT` e `FAZENDA_LON`). Chaves novas podem levar até 2 horas para serem ativadas. Sem a chave, o resto do app funciona normalmente e o cartão de previsão informa que o serviço não está configurado. Detalhes em [`Docs/etapa-06.md`](Docs/etapa-06.md#7-configuração-do-serviço).
+**Previsão do tempo:** crie uma conta gratuita no [OpenWeatherMap](https://home.openweathermap.org/users/sign_up), copie a chave em *API keys* e coloque-a em `OPENWEATHER_API_KEY` no `backend/.env`, junto com as coordenadas da fazenda (`FAZENDA_LAT` e `FAZENDA_LON`). Chaves novas podem levar até 2 horas para serem ativadas. Sem a chave, o resto do app funciona normalmente e o cartão de previsão informa que o serviço não está configurado. Detalhes em [`docs/etapa-06.md`](docs/etapa-06.md#7-configuração-do-serviço).
 
 Verificações automatizadas (as mesmas que rodam no GitHub Actions a cada envio):
 
@@ -211,7 +211,7 @@ dart run tool/verificar_cobertura.dart       # cobertura por arquivo + mínimo d
 cd backend && npm run verificar              # ESLint + TypeScript + 62 testes com cobertura mínima de 70%
 ```
 
-O roteiro de teste manual da navegação está em [`Docs/etapa-03.md`](Docs/etapa-03.md#8-instruções-para-execução-e-teste-da-navegação), o da persistência (incluindo fechar e reabrir o app) em [`Docs/etapa-04.md`](Docs/etapa-04.md#8-verificação-da-persistência-após-encerrar-e-reabrir-o-app), o do fluxo completo com o backend em [`Docs/etapa-05.md`](Docs/etapa-05.md#3-passo-a-passo-para-executar-o-fluxo), o da previsão do tempo em [`Docs/etapa-06.md`](Docs/etapa-06.md#82-roteiro-de-teste-manual), o do estado global e dos lembretes em [`Docs/etapa-07.md`](Docs/etapa-07.md#102-roteiro-de-teste-manual) e o do login e da segurança em [`Docs/etapa-08.md`](Docs/etapa-08.md#104-roteiro-de-teste-manual-da-segurança).
+O roteiro de teste manual da navegação está em [`docs/etapa-03.md`](docs/etapa-03.md#8-instruções-para-execução-e-teste-da-navegação), o da persistência (incluindo fechar e reabrir o app) em [`docs/etapa-04.md`](docs/etapa-04.md#8-verificação-da-persistência-após-encerrar-e-reabrir-o-app), o do fluxo completo com o backend em [`docs/etapa-05.md`](docs/etapa-05.md#3-passo-a-passo-para-executar-o-fluxo), o da previsão do tempo em [`docs/etapa-06.md`](docs/etapa-06.md#82-roteiro-de-teste-manual), o do estado global e dos lembretes em [`docs/etapa-07.md`](docs/etapa-07.md#102-roteiro-de-teste-manual) e o do login e da segurança em [`docs/etapa-08.md`](docs/etapa-08.md#104-roteiro-de-teste-manual-da-segurança).
 
 ## Estrutura do Projeto
 
@@ -219,8 +219,10 @@ Desde a Etapa 8 o código é organizado **por funcionalidade**: tudo sobre talh�
 
 ```text
 Plotter/
-├── Docs/
+├── docs/
 │   ├── proposta.md           <-- Proposta técnica/comercial (Etapa 1)
+│   ├── arquitetura.md        <-- Visão geral da arquitetura e decisões técnicas
+│   ├── evidencias.md         <-- Evidências de funcionamento (prints e testes)
 │   ├── etapa-02.md ... etapa-08.md   <-- Documentação de cada etapa
 │   └── prints/                <-- Prints do app em funcionamento
 ├── README.md                  <-- Este arquivo
@@ -251,8 +253,14 @@ Plotter/
 └── tool/                      <-- Verificação da cobertura mínima
 ```
 
+**Sobre `lib/` e `test/`:** a estrutura sugerida pela disciplina usa `src/` e `tests/`, mas no Flutter o código do app precisa ficar em `lib/` e os testes em `test/`, porque são as pastas que as ferramentas (`flutter run`, `flutter test`) procuram. Por isso foi mantido o padrão do Flutter. No backend o código fica em `backend/src/`. Mais detalhes em [`docs/arquitetura.md`](docs/arquitetura.md#4-organização-das-pastas).
+
+## Uso de Ferramentas de IA
+
+Conforme a seção 5 das regras da disciplina, registro que usei o **Claude Code** (assistente de IA da Anthropic) como apoio durante o desenvolvimento: para tirar dúvidas, sugerir e revisar código, escrever testes e revisar a documentação. As decisões do projeto (escopo, telas, tecnologias e funcionalidades) foram minhas. Todo o código foi revisado e testado por mim, e as verificações automatizadas descritas acima comprovam o funcionamento.
+
 ## Documentação
 
-Consulte a proposta técnica/comercial completa em [`Docs/proposta.md`](Docs/proposta.md), a documentação da Etapa 2 em [`Docs/etapa-02.md`](Docs/etapa-02.md), a da Etapa 3 (navegação, UX e acessibilidade) em [`Docs/etapa-03.md`](Docs/etapa-03.md) a da Etapa 4 (persistência local) em [`Docs/etapa-04.md`](Docs/etapa-04.md), a da Etapa 5 (backend e fluxo completo) em [`Docs/etapa-05.md`](Docs/etapa-05.md) a da Etapa 6 (integração com o serviço externo de previsão do tempo) em [`Docs/etapa-06.md`](Docs/etapa-06.md) a da Etapa 7 (estado global e lembretes pelas notificações do aparelho) em [`Docs/etapa-07.md`](Docs/etapa-07.md) e a da Etapa 8 (segurança, testes e qualidade de código) em [`Docs/etapa-08.md`](Docs/etapa-08.md).
+Consulte a visão geral da arquitetura em [`docs/arquitetura.md`](docs/arquitetura.md), as evidências de funcionamento em [`docs/evidencias.md`](docs/evidencias.md), a proposta técnica/comercial completa em [`docs/proposta.md`](docs/proposta.md), a documentação da Etapa 2 em [`docs/etapa-02.md`](docs/etapa-02.md), a da Etapa 3 (navegação, UX e acessibilidade) em [`docs/etapa-03.md`](docs/etapa-03.md) a da Etapa 4 (persistência local) em [`docs/etapa-04.md`](docs/etapa-04.md), a da Etapa 5 (backend e fluxo completo) em [`docs/etapa-05.md`](docs/etapa-05.md) a da Etapa 6 (integração com o serviço externo de previsão do tempo) em [`docs/etapa-06.md`](docs/etapa-06.md) a da Etapa 7 (estado global e lembretes pelas notificações do aparelho) em [`docs/etapa-07.md`](docs/etapa-07.md) e a da Etapa 8 (segurança, testes e qualidade de código) em [`docs/etapa-08.md`](docs/etapa-08.md).
 
-Prints do app em funcionamento (fluxo principal, lembretes e tratamento de falhas), capturados em um celular Android real **na Etapa 7** (antes do login com JWT), estão em [`Docs/prints/`](Docs/prints/README.md).
+Prints do app em funcionamento (fluxo principal, lembretes e tratamento de falhas), capturados em um celular Android real **na Etapa 7** (antes do login com JWT), estão em [`docs/prints/`](docs/prints/README.md).

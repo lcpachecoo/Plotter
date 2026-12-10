@@ -1,8 +1,8 @@
 # Documentos da disciplina que não fazem parte da entrega do código.
 # A barra inicial limita cada regra à raiz do projeto: sem ela, no Windows
 # (que não diferencia maiúsculas de minúsculas) "ETAPA-03.md" escondia também
-# o Docs/etapa-03.md da entrega.
-/Docs/proposta.pdf
+# o docs/etapa-03.md da entrega.
+/docs/proposta.pdf
 /Regras do Projeto da Disciplina.md
 /ETAPA 01.md
 /ETAPA 02.md

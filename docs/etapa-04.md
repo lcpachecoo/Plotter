@@ -24,7 +24,7 @@ O arquivo `plotter.db` fica na pasta de dados privada do aplicativo (`getDatabas
 
 ## 3. Justificativa da Escolha
 
-1. **Coerência com a proposta.** A Etapa 1 (`Docs/proposta.md`, seção de armazenamento) já previa SQLite como banco local. Manter a escolha evita uma mudança de escopo não planejada.
+1. **Coerência com a proposta.** A Etapa 1 (`docs/proposta.md`, seção de armazenamento) já previa SQLite como banco local. Manter a escolha evita uma mudança de escopo não planejada.
 2. **Os dados são relacionais.** Um talhão tem vários registros de aplicação. Com SQLite isso vira uma chave estrangeira (`registros.talhao_id`) com `ON DELETE CASCADE`: excluir um talhão apaga os registros dele sem deixar dados órfãos.
 3. **Consultas e ordenação.** Filtrar os registros por talhão, ordenar por data e separar aplicações realizadas de agendadas são operações naturais em SQL.
 4. **Preparação para a nuvem.** O backend previsto usa PostgreSQL (Supabase). Ter um modelo relacional no aparelho facilita a sincronização planejada para etapas futuras.
