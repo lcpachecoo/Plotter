@@ -57,16 +57,39 @@ void main() {
       'responsavel': '',
       'observacoes': '',
     };
+    servidor.insumos.addAll([
+      {'id': 1, 'nome': 'Azoxistrobina', 'tipo': 'fungicida'},
+      {'id': 2, 'nome': 'Glifosato', 'tipo': 'herbicida'},
+    ]);
+    servidor.responsaveis[4] = {'id': 4, 'nome': 'Ana Agrônoma'};
     final crud = await abrir();
     expect(crud.status, StatusServidor.verificando);
 
     await crud.sincronizar();
+
+    expect(crud.insumosDoTipo(TipoInsumo.fungicida).map((i) => i.nome), [
+      'Azoxistrobina',
+    ]);
+    expect(crud.responsaveis.single.nome, 'Ana Agrônoma');
 
     expect(crud.status, StatusServidor.conectado);
     expect(crud.ultimaSincronizacao, isNotNull);
     expect(crud.talhoes.single.id, 7);
     expect(crud.registros.single.data, DateTime(2026, 1, 15));
     expect(crud.resumoUltimaAplicacao(7), 'Ureia - 15/01/2026');
+    await crud.fechar();
+  });
+
+  test('adicionar pessoa grava no servidor e na cópia local', () async {
+    final crud = await abrir();
+
+    final pessoa = await crud.inserirResponsavel('Pedro Tratorista');
+
+    expect(servidor.responsaveis[pessoa.id], {
+      'nome': 'Pedro Tratorista',
+      'id': pessoa.id,
+    });
+    expect(crud.responsaveis.map((p) => p.nome), ['Pedro Tratorista']);
     await crud.fechar();
   });
 
@@ -85,7 +108,7 @@ void main() {
       Registro(
         talhaoId: criado.id!,
         insumo: 'Fungicida',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.fungicida,
         data: DateTime(2026, 3),
         quantidade: '0.5 L/ha',
       ),
@@ -288,6 +311,8 @@ class _ClienteComFalhaDeTls extends http.BaseClient {
 class _ServidorFalso {
   final talhoes = <int, Map<String, Object?>>{};
   final registros = <int, Map<String, Object?>>{};
+  final insumos = <Map<String, Object?>>[];
+  final responsaveis = <int, Map<String, Object?>>{};
   bool foraDoAr = false;
   int _proximoId = 1;
 
@@ -295,7 +320,12 @@ class _ServidorFalso {
     if (foraDoAr) throw http.ClientException('Connection refused', req.url);
 
     final partes = req.url.pathSegments;
-    final colecao = partes.first == 'talhoes' ? talhoes : registros;
+    if (partes.first == 'insumos') return _json(insumos);
+    final colecao = switch (partes.first) {
+      'talhoes' => talhoes,
+      'responsaveis' => responsaveis,
+      _ => registros,
+    };
     final id = partes.length > 1 ? int.parse(partes[1]) : null;
     final corpo = req.body.isEmpty
         ? const <String, Object?>{}

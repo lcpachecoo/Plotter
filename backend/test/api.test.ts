@@ -26,7 +26,7 @@ const talhaoValido = {
 const registroValido = (talhaoId: number) => ({
   talhaoId,
   insumo: 'Fungicida Triazol',
-  tipo: 'defensivo',
+  tipo: 'fungicida',
   data: '2026-10-20',
   quantidade: '0.5 L/ha',
   responsavel: 'João Operador',

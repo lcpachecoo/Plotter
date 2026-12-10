@@ -5,6 +5,7 @@ import 'package:plotter/app/plotter_app.dart';
 import 'package:plotter/core/api/plotter_api.dart';
 import 'package:plotter/core/dados/plotter_crud.dart';
 import 'package:plotter/core/dados/preferencias.dart';
+import 'package:plotter/features/autenticacao/cadastro_screen.dart';
 import 'package:plotter/features/autenticacao/cofre_seguro.dart';
 import 'package:plotter/features/autenticacao/login_screen.dart';
 import 'package:plotter/features/autenticacao/sessao.dart';
@@ -601,6 +602,73 @@ void main() {
       expect(find.byType(TalhaoDetailScreen), findsNothing);
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.text(Sessao.avisoSessaoExpirada), findsOneWidget);
+    });
+
+    testWidgets('criar conta pelo login já entra no app', (tester) async {
+      _usarTelaDeCelular(tester);
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Criar conta'));
+      await tester.tap(find.text('Criar conta'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CadastroScreen), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'Ana Agrônoma');
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'ana@fazenda.com',
+      );
+      await tester.enterText(find.byType(TextFormField).at(2), 'senha-nova-1');
+      await tester.enterText(find.byType(TextFormField).at(3), 'senha-nova-1');
+      await tester.ensureVisible(
+        find.widgetWithText(ElevatedButton, 'Criar conta'),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Criar conta'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Meus Talhões'), findsOneWidget);
+      expect(_sessao.usuario?.nome, 'Ana Agrônoma');
+      expect((await CofreSeguro().ler())?.usuario.email, 'ana@fazenda.com');
+    });
+
+    testWidgets('criar conta confere a senha e mostra e-mail repetido', (
+      tester,
+    ) async {
+      _usarTelaDeCelular(tester);
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Criar conta'));
+      await tester.tap(find.text('Criar conta'));
+      await tester.pumpAndSettle();
+      final botao = find.widgetWithText(ElevatedButton, 'Criar conta');
+
+      // Senha curta e confirmação diferente: nada vai ao servidor.
+      await tester.enterText(find.byType(TextFormField).at(0), 'Produtor');
+      await tester.enterText(find.byType(TextFormField).at(1), emailDeTeste);
+      await tester.enterText(find.byType(TextFormField).at(2), '123');
+      await tester.enterText(find.byType(TextFormField).at(3), '321');
+      await tester.ensureVisible(botao);
+      await tester.tap(botao);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A senha precisa ter pelo menos 8 caracteres'),
+        findsOneWidget,
+      );
+      expect(find.text('As senhas não são iguais'), findsOneWidget);
+      expect(_servidor.pedidos, isEmpty);
+
+      // E-mail que já tem conta: o motivo aparece no campo.
+      await tester.enterText(find.byType(TextFormField).at(2), 'senha-nova-1');
+      await tester.enterText(find.byType(TextFormField).at(3), 'senha-nova-1');
+      await tester.ensureVisible(botao);
+      await tester.tap(botao);
+      await tester.pumpAndSettle();
+      expect(find.byType(CadastroScreen), findsOneWidget);
+      expect(
+        find.text('Já existe uma conta com este e-mail.'),
+        findsAtLeastNWidgets(1),
+      );
     });
   });
 }

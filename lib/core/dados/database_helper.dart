@@ -12,9 +12,12 @@ class DatabaseHelper {
 
   static const String nomeArquivo = 'plotter.db';
 
-  /// Versão do esquema. Ao mudar as tabelas em etapas futuras, basta
-  /// incrementá-la e tratar a migração em `onUpgrade`.
-  static const int versao = 1;
+  /// Versão do esquema. Ao mudar as tabelas, basta incrementá-la e tratar a
+  /// migração em `onUpgrade`.
+  ///
+  /// - 1: talhões e registros (Etapa 4).
+  /// - 2: catálogo de insumos e pessoas responsáveis.
+  static const int versao = 2;
 
   /// Abre o banco, criando as tabelas na primeira execução.
   ///
@@ -38,10 +41,32 @@ class DatabaseHelper {
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, _) async {
           await _criarTabelas(db);
+          await _criarTabelasDaVersao2(db);
           if (popularDadosIniciais) await _popular(db);
+        },
+        // Aparelho com o app da versão anterior: as tabelas antigas e os
+        // dados delas continuam; só as novas são criadas.
+        onUpgrade: (db, versaoAntiga, _) async {
+          if (versaoAntiga < 2) await _criarTabelasDaVersao2(db);
         },
       ),
     );
+  }
+
+  static Future<void> _criarTabelasDaVersao2(Database db) async {
+    await db.execute('''
+      CREATE TABLE insumos (
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL,
+        PRIMARY KEY (nome, tipo)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE responsaveis (
+        id   INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT    NOT NULL UNIQUE
+      )
+    ''');
   }
 
   static Future<void> _criarTabelas(Database db) async {
@@ -90,6 +115,12 @@ class DatabaseHelper {
       for (final registro in MockData.registros(ids, hoje)) {
         final mapa = registro.toMap()..remove('id');
         await txn.insert('registros', mapa);
+      }
+      for (final nome in MockData.responsaveis) {
+        await txn.insert('responsaveis', {'nome': nome});
+      }
+      for (final insumo in MockData.insumos) {
+        await txn.insert('insumos', insumo.toMap());
       }
     });
   }

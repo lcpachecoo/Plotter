@@ -21,16 +21,20 @@ class RegistroTile extends StatelessWidget {
 
   const RegistroTile({super.key, required this.registro, this.talhaoNome});
 
-  static IconData iconeDoTipo(TipoInsumo tipo) {
-    switch (tipo) {
-      case TipoInsumo.defensivo:
-        return Icons.bug_report_outlined;
-      case TipoInsumo.fertilizante:
-        return Icons.grass_outlined;
-      case TipoInsumo.outro:
-        return Icons.science_outlined;
-    }
-  }
+  static IconData iconeDoTipo(TipoInsumo tipo) => switch (tipo) {
+    TipoInsumo.inseticida ||
+    TipoInsumo.acaricida ||
+    TipoInsumo.nematicida => Icons.bug_report_outlined,
+    TipoInsumo.herbicida => Icons.grass_outlined,
+    TipoInsumo.fungicida => Icons.coronavirus_outlined,
+    TipoInsumo.fertilizante ||
+    TipoInsumo.fertilizanteFoliar ||
+    TipoInsumo.corretivo => Icons.eco_outlined,
+    TipoInsumo.biologico => Icons.biotech_outlined,
+    TipoInsumo.tratamentoSementes => Icons.spa_outlined,
+    TipoInsumo.regulador => Icons.height,
+    TipoInsumo.adjuvante || TipoInsumo.outro => Icons.science_outlined,
+  };
 
   Future<void> _editar(BuildContext context) async {
     final salvou = await Navigator.of(context)

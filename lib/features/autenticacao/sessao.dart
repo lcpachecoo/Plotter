@@ -68,12 +68,24 @@ class Sessao extends ChangeNotifier {
 
   /// Faz o login. Credenciais erradas, servidor fora do ar e muitas
   /// tentativas chegam como [ApiException], com a mensagem para a tela.
-  Future<void> entrar(String email, String senha) async {
+  Future<void> entrar(String email, String senha) =>
+      _iniciar((api) => api.entrar(email.trim(), senha));
+
+  /// Cria uma conta e já entra com ela. E-mail repetido ou senha curta
+  /// chegam como [ApiException], com o motivo de cada campo.
+  Future<void> cadastrar(String nome, String email, String senha) =>
+      _iniciar((api) => api.cadastrar(nome.trim(), email.trim(), senha));
+
+  /// Parte comum do login e do cadastro: guarda o token recebido e baixa os
+  /// dados da fazenda.
+  Future<void> _iniciar(
+    Future<RespostaLogin> Function(PlotterApi api) pedido,
+  ) async {
     final api = _api;
     if (api == null) {
       throw const ApiException('Nenhum servidor configurado para o login.');
     }
-    final resposta = await api.entrar(email.trim(), senha);
+    final resposta = await pedido(api);
     api.usarToken(resposta.token);
     try {
       await _cofre.salvar(resposta.token, resposta.usuario);

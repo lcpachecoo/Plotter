@@ -1,3 +1,4 @@
+import 'package:plotter/core/modelos/insumo.dart';
 import 'package:plotter/core/modelos/registro.dart';
 import 'package:plotter/core/modelos/talhao.dart';
 
@@ -61,7 +62,7 @@ class MockData {
       Registro(
         talhaoId: idsTalhoes[2],
         insumo: 'Inseticida Lambda',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.inseticida,
         data: dia(-9),
         quantidade: '0.3 L/ha',
         responsavel: 'Maria Gerente',
@@ -69,7 +70,7 @@ class MockData {
       Registro(
         talhaoId: idsTalhoes[0],
         insumo: 'Fungicida Triazol',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.fungicida,
         data: dia(-11),
         quantidade: '0.5 L/ha',
         responsavel: 'João Operador',
@@ -77,7 +78,7 @@ class MockData {
       Registro(
         talhaoId: idsTalhoes[3],
         insumo: 'Regulador Mepiquat',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.regulador,
         data: dia(-17),
         quantidade: '0.6 L/ha',
         responsavel: 'Maria Gerente',
@@ -85,21 +86,21 @@ class MockData {
       Registro(
         talhaoId: idsTalhoes[0],
         insumo: 'Inseticida',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.inseticida,
         data: dia(2),
         quantidade: '0.4 L/ha',
       ),
       Registro(
         talhaoId: idsTalhoes[1],
         insumo: 'Herbicida',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.herbicida,
         data: dia(10),
         quantidade: '2 L/ha',
       ),
       Registro(
         talhaoId: idsTalhoes[2],
         insumo: 'Fungicida',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.fungicida,
         data: dia(4),
         quantidade: '0.5 L/ha',
       ),
@@ -112,4 +113,18 @@ class MockData {
       ),
     ];
   }
+
+  /// Pessoas cadastradas como responsáveis na primeira execução.
+  static const List<String> responsaveis = ['João Operador', 'Maria Gerente'];
+
+  /// Parte do catálogo de insumos, usada quando o app funciona sem servidor
+  /// (testes da Etapa 4). Com o servidor, o catálogo completo vem da API.
+  static const List<Insumo> insumos = [
+    Insumo(nome: 'Azoxistrobina', tipo: TipoInsumo.fungicida),
+    Insumo(nome: 'Tebuconazol', tipo: TipoInsumo.fungicida),
+    Insumo(nome: 'Glifosato', tipo: TipoInsumo.herbicida),
+    Insumo(nome: 'Lambda-cialotrina', tipo: TipoInsumo.inseticida),
+    Insumo(nome: 'Ureia', tipo: TipoInsumo.fertilizante),
+    Insumo(nome: 'Calcário dolomítico', tipo: TipoInsumo.corretivo),
+  ];
 }

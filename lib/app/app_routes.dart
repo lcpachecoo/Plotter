@@ -4,6 +4,7 @@ import 'package:plotter/core/modelos/registro.dart';
 import 'package:plotter/core/modelos/talhao.dart';
 import 'package:plotter/core/ui/app_feedback.dart';
 import 'package:plotter/features/ajustes/ajuda_screen.dart';
+import 'package:plotter/features/autenticacao/cadastro_screen.dart';
 import 'package:plotter/features/autenticacao/login_screen.dart';
 import 'package:plotter/features/lembretes/notificacoes_screen.dart';
 import 'package:plotter/features/registros/novo_registro_screen.dart';
@@ -20,6 +21,7 @@ class AppRoutes {
   AppRoutes._();
 
   static const String login = '/';
+  static const String cadastro = '/cadastro';
   static const String home = '/home';
   static const String talhaoDetalhe = '/talhao/detalhe';
   static const String talhaoFormulario = '/talhao/formulario';
@@ -32,6 +34,7 @@ class AppRoutes {
   /// tela entra em foco e exibido na barra superior.
   static const Map<String, String> titulos = {
     login: 'Entrar no Plotter',
+    cadastro: 'Criar conta',
     home: 'Início',
     talhaoDetalhe: 'Detalhes do talhão',
     talhaoFormulario: 'Cadastro de talhão',
@@ -47,6 +50,9 @@ class AppRoutes {
     switch (settings.name) {
       case login:
         return _rota(const LoginScreen(), settings);
+
+      case cadastro:
+        return _rota(const CadastroScreen(), settings);
 
       case home:
         return _rota(

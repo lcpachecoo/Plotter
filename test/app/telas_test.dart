@@ -7,6 +7,7 @@ import 'package:plotter/app/home_shell.dart';
 import 'package:plotter/app/plotter_app.dart';
 import 'package:plotter/core/dados/plotter_crud.dart';
 import 'package:plotter/core/dados/preferencias.dart';
+import 'package:plotter/core/modelos/registro.dart';
 import 'package:plotter/core/modelos/talhao.dart';
 import 'package:plotter/core/ui/esqueleto_carregando.dart';
 import 'package:plotter/features/ajustes/ajuda_screen.dart';
@@ -110,21 +111,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NovoRegistroScreen), findsOneWidget);
 
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Insumo aplicado *'),
-        'Fungicida X',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Quantidade / dose *'),
-        '1 L/ha',
-      );
+      // Tipo: a lista tem todos os tipos; ao escolher, a unidade sugerida
+      // aparece sozinha.
+      await tester.tap(find.byType(DropdownButtonFormField<TipoInsumo>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fungicida').last);
+      await tester.pumpAndSettle();
+      expect(find.text('L/ha'), findsOneWidget);
+
+      // Insumo: digitar parte do nome, sem acento, mostra as opções do tipo.
+      await tester.enterText(_campo('Insumo aplicado *'), 'azox');
+      await tester.pumpAndSettle();
+      expect(find.text('Glifosato'), findsNothing, reason: 'é herbicida');
+      await tester.tap(find.text('Azoxistrobina'));
+      await tester.pumpAndSettle();
+
+      // Dose: letras são ignoradas e o ponto vira vírgula.
+      await tester.enterText(_campo('Dose *'), '0.5');
+      await tester.enterText(_campo('Dose *'), '0,5abc');
+      expect(_texto(tester, 'Dose *'), '0,5');
+
       await tester.ensureVisible(find.text('Toque para escolher'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Toque para escolher'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirmar')); // data de hoje
-
       await tester.pumpAndSettle();
+
+      // Responsável: escolhido entre as pessoas cadastradas.
+      await tester.ensureVisible(find.text('Responsável *'));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('João Operador').last);
+      await tester.pumpAndSettle();
+
       await tester.ensureVisible(find.text('Salvar registro'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Salvar registro'));
@@ -133,7 +153,58 @@ void main() {
       expect(find.byType(TalhaoDetailScreen), findsOneWidget);
       expect(find.text('Registro salvo para ${talhao.nome}.'), findsOneWidget);
       expect(app.crud.registrosDoTalhao(talhao.id!), hasLength(antes + 1));
-      expect(app.crud.registros.map((r) => r.insumo), contains('Fungicida X'));
+      final salvo = app.crud.registros.firstWhere(
+        (r) => r.insumo == 'Azoxistrobina',
+      );
+      expect(salvo.tipo, TipoInsumo.fungicida);
+      expect(salvo.quantidade, '0,5 L/ha');
+      expect(salvo.responsavel, 'João Operador');
+    });
+
+    testWidgets('"Adicionar pessoa" cadastra e já escolhe o responsável', (
+      tester,
+    ) async {
+      usarTela(tester);
+      await app.abrirConectado(tester);
+      await tester.tap(find.text('Histórico'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lançar uma nova aplicação'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Responsável *'));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Adicionar pessoa'));
+      await tester.pumpAndSettle();
+
+      // Nome repetido é recusado com explicação.
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'maria gerente',
+      );
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Já existe uma pessoa'), findsOneWidget);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Pedro Tratorista',
+      );
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Pedro Tratorista'), findsOneWidget);
+      expect(
+        app.crud.responsaveis.map((p) => p.nome),
+        contains('Pedro Tratorista'),
+      );
     });
 
     testWidgets('formulário vazio mostra o que falta e não grava', (
@@ -339,3 +410,14 @@ Future<(PlotterCrud, LoginFalso)> _abrirLigadoAoServidor(
   await tester.pumpAndSettle();
   return (crud, servidor);
 }
+
+/// Campo de texto do formulário pelo rótulo (ex.: 'Dose *').
+Finder _campo(String rotulo) => find.widgetWithText(TextFormField, rotulo);
+
+/// Texto digitado no campo de rótulo [rotulo].
+String _texto(WidgetTester tester, String rotulo) => tester
+    .widget<TextField>(
+      find.descendant(of: _campo(rotulo), matching: find.byType(TextField)),
+    )
+    .controller!
+    .text;

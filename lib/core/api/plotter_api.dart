@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'package:plotter/core/modelos/insumo.dart';
 import 'package:plotter/core/modelos/registro.dart';
+import 'package:plotter/core/modelos/responsavel.dart';
 import 'package:plotter/core/modelos/talhao.dart';
 import 'package:plotter/core/modelos/usuario.dart';
 
@@ -86,11 +88,23 @@ class PlotterApi {
 
   /// Troca e-mail e senha por um token (`POST /auth/login`). Credenciais
   /// erradas chegam como [ApiException] com a mensagem do servidor.
-  Future<RespostaLogin> entrar(String email, String senha) async {
+  Future<RespostaLogin> entrar(String email, String senha) async =>
+      _acesso('/auth/login', {'email': email, 'senha': senha});
+
+  /// Cria uma conta (`POST /auth/cadastro`). A resposta é igual à do login:
+  /// a conta nova já entra. E-mail repetido chega como [ApiException] com o
+  /// motivo no campo `email`.
+  Future<RespostaLogin> cadastrar(String nome, String email, String senha) =>
+      _acesso('/auth/cadastro', {'nome': nome, 'email': email, 'senha': senha});
+
+  Future<RespostaLogin> _acesso(
+    String caminho,
+    Map<String, Object?> corpo,
+  ) async {
     final dados = await enviar(
       'POST',
-      '/auth/login',
-      corpo: {'email': email, 'senha': senha},
+      caminho,
+      corpo: corpo,
       autenticar: false,
     );
     try {
@@ -144,6 +158,30 @@ class PlotterApi {
       );
 
   Future<void> removerRegistro(int id) => enviar('DELETE', '/registros/$id');
+
+  // -------------------------------------------------------------------------
+  // Catálogo de insumos e pessoas responsáveis
+  // -------------------------------------------------------------------------
+
+  /// Catálogo completo (`GET /insumos`): o app guarda uma cópia e filtra as
+  /// sugestões enquanto o usuário digita, mesmo sem internet.
+  Future<List<Insumo>> listarInsumos() async {
+    final lista = await enviar('GET', '/insumos') as List<Object?>;
+    return lista.cast<Map<String, Object?>>().map(Insumo.fromJson).toList();
+  }
+
+  Future<List<Responsavel>> listarResponsaveis() async {
+    final lista = await enviar('GET', '/responsaveis') as List<Object?>;
+    return lista
+        .cast<Map<String, Object?>>()
+        .map(Responsavel.fromJson)
+        .toList();
+  }
+
+  Future<Responsavel> criarResponsavel(String nome) async =>
+      Responsavel.fromJson(
+        await _objeto('POST', '/responsaveis', {'nome': nome}),
+      );
 
   // -------------------------------------------------------------------------
   // Comunicação

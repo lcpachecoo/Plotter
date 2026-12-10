@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Campo de texto padronizado, reutilizado em todos os formulários de
 /// entrada de dados da aplicação (login, cadastro de talhão, novo registro).
@@ -35,6 +36,10 @@ class AppTextField extends StatelessWidget {
   final bool autofocus;
   final ValueChanged<String>? onChanged;
 
+  /// Filtros aplicados enquanto o usuário digita (ex.: só números e
+  /// vírgula no campo de dose).
+  final List<TextInputFormatter>? inputFormatters;
+
   const AppTextField({
     super.key,
     required this.label,
@@ -54,6 +59,7 @@ class AppTextField extends StatelessWidget {
     this.autofillHints,
     this.autofocus = false,
     this.onChanged,
+    this.inputFormatters,
   });
 
   @override
@@ -72,6 +78,7 @@ class AppTextField extends StatelessWidget {
         textInputAction: textInputAction,
         onFieldSubmitted: onSubmitted,
         onChanged: onChanged,
+        inputFormatters: inputFormatters,
         autofillHints: autofillHints,
         validator: validator,
         style: Theme.of(context).textTheme.bodyLarge,

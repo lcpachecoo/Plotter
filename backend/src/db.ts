@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 
 import { type ConfigBanco, ehSupabase } from './config.js';
+import { CATALOGO_INSUMOS } from './insumos/catalogo.js';
+import { TIPOS_INSUMO } from './registros/validacao.js';
 
 // Conexão com o PostgreSQL e criação das tabelas.
 //
@@ -35,9 +37,16 @@ export function criarPool(config: ConfigBanco): pg.Pool {
   return new pg.Pool({ connectionString: config.url, ssl: opcoesSsl(config.url, ca) });
 }
 
+// Lista SQL dos tipos aceitos: 'herbicida', 'inseticida', ...
+export const TIPOS_SQL = TIPOS_INSUMO.map((tipo) => `'${tipo}'`).join(', ');
+
 // Mesmas tabelas do SQLite do aplicativo (Etapa 4), agora no servidor, mais
-// a tabela de usuários (Etapa 8). As restrições CHECK repetem no banco as
-// regras de validação da API.
+// a tabela de usuários (Etapa 8) e as de insumos e responsáveis. As
+// restrições CHECK repetem no banco as regras de validação da API.
+//
+// A restrição do tipo de insumo tem nome fixo (`registros_tipo_check`, o
+// mesmo que o PostgreSQL dá sozinho) para que a migração abaixo consiga
+// trocá-la quando a lista de tipos mudar.
 export const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS usuarios (
     id         SERIAL PRIMARY KEY,
@@ -62,7 +71,7 @@ export const ESQUEMA = `
     talhao_id   INTEGER NOT NULL REFERENCES talhoes (id) ON DELETE CASCADE,
     insumo      TEXT    NOT NULL,
     tipo        TEXT    NOT NULL
-                CHECK (tipo IN ('defensivo', 'fertilizante', 'outro')),
+                CONSTRAINT registros_tipo_check CHECK (tipo IN (${TIPOS_SQL})),
     data        DATE    NOT NULL,
     quantidade  TEXT    NOT NULL,
     responsavel TEXT    NOT NULL DEFAULT '',
@@ -70,10 +79,79 @@ export const ESQUEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_registros_talhao ON registros (talhao_id);
+
+  -- Catálogo de insumos, usado nas sugestões do formulário de registro.
+  CREATE TABLE IF NOT EXISTS insumos (
+    id   SERIAL PRIMARY KEY,
+    nome TEXT NOT NULL,
+    tipo TEXT NOT NULL CHECK (tipo IN (${TIPOS_SQL})),
+    UNIQUE (nome, tipo)
+  );
+
+  -- Pessoas que podem ser escolhidas como responsáveis por uma aplicação.
+  CREATE TABLE IF NOT EXISTS responsaveis (
+    id   SERIAL PRIMARY KEY,
+    nome TEXT NOT NULL UNIQUE
+  );
 `;
 
-// Cria as tabelas que ainda não existem. Pode ser executado a cada
-// inicialização do servidor sem apagar dados.
+// Atualiza um banco criado por uma versão anterior da API. Cada passo pode
+// ser repetido sem efeito colateral, por isso roda a cada inicialização.
+const MIGRACAO = `
+  -- 1. Tipos de insumo: até a Etapa 8 só havia 'defensivo', 'fertilizante' e
+  --    'outro'. A restrição antiga sai, os registros 'defensivo' ganham o
+  --    tipo indicado pelo nome do produto (ou 'outro') e a nova restrição
+  --    entra.
+  ALTER TABLE registros DROP CONSTRAINT IF EXISTS registros_tipo_check;
+  UPDATE registros SET tipo = CASE
+      WHEN insumo ILIKE '%herbicida%'  THEN 'herbicida'
+      WHEN insumo ILIKE '%inseticida%' THEN 'inseticida'
+      WHEN insumo ILIKE '%fungicida%'  THEN 'fungicida'
+      WHEN insumo ILIKE '%acaricida%'  THEN 'acaricida'
+      WHEN insumo ILIKE '%nematicida%' THEN 'nematicida'
+      WHEN insumo ILIKE '%regulador%'  THEN 'regulador'
+      ELSE 'outro'
+    END
+    WHERE tipo = 'defensivo';
+  ALTER TABLE registros
+    ADD CONSTRAINT registros_tipo_check CHECK (tipo IN (${TIPOS_SQL}));
+
+  -- 2. Quem já aparecia como responsável em algum registro vira uma pessoa
+  --    cadastrada.
+  INSERT INTO responsaveis (nome)
+    SELECT DISTINCT responsavel FROM registros WHERE responsavel <> ''
+    ON CONFLICT (nome) DO NOTHING;
+`;
+
+// Comando que grava o catálogo de insumos. Os valores vão como parâmetros
+// ($1, $2...), nunca concatenados ao SQL; os que já existem são ignorados.
+function comandoDoCatalogo(): { sql: string; valores: string[] } {
+  const valores: string[] = [];
+  const linhas: string[] = [];
+  for (const [tipo, nomes] of Object.entries(CATALOGO_INSUMOS)) {
+    for (const nome of nomes) {
+      valores.push(nome, tipo);
+      linhas.push(`($${valores.length - 1}, $${valores.length})`);
+    }
+  }
+  return {
+    sql: `INSERT INTO insumos (nome, tipo) VALUES ${linhas.join(', ')}
+          ON CONFLICT (nome, tipo) DO NOTHING`,
+    valores,
+  };
+}
+
+// Cria as tabelas que ainda não existem e atualiza o banco. Pode ser
+// executado a cada inicialização do servidor sem apagar dados.
 export async function criarEsquema(banco: Banco): Promise<void> {
   await banco.query(ESQUEMA);
+  await migrarEsquema(banco);
+}
+
+// Aplica a migração e grava o catálogo de insumos (separado de
+// criarEsquema para poder ser testado sozinho).
+export async function migrarEsquema(banco: Banco): Promise<void> {
+  await banco.query(MIGRACAO);
+  const catalogo = comandoDoCatalogo();
+  await banco.query(catalogo.sql, catalogo.valores);
 }

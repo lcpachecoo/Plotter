@@ -8,7 +8,9 @@ import { rotasClima } from './clima/rotas.js';
 import { ServicoClima } from './clima/servico.js';
 import type { Banco } from './db.js';
 import { rotaDesconhecida, tratarErros } from './erros.js';
+import { rotasInsumos } from './insumos/rotas.js';
 import { rotasRegistros } from './registros/rotas.js';
+import { rotasResponsaveis } from './responsaveis/rotas.js';
 import { exigirHttps } from './seguranca.js';
 import { rotasTalhoes } from './talhoes/rotas.js';
 
@@ -41,13 +43,15 @@ export function criarApp(banco: Banco, opcoes: OpcoesApp) {
     res.json({ status: 'ok' });
   });
 
-  // Público: troca e-mail e senha por um token.
+  // Público: login (troca e-mail e senha por um token) e criação de conta.
   app.use('/auth', rotasAuth(banco, opcoes.token, opcoes.limiteLogin));
 
   // Protegidos: exigem "Authorization: Bearer <token>".
   const autenticado = exigirAutenticacao(opcoes.token);
   app.use('/talhoes', autenticado, rotasTalhoes(banco));
   app.use('/registros', autenticado, rotasRegistros(banco));
+  app.use('/insumos', autenticado, rotasInsumos(banco));
+  app.use('/responsaveis', autenticado, rotasResponsaveis(banco));
   app.use('/clima', autenticado, rotasClima(opcoes.clima ?? new ServicoClima()));
 
   app.use(rotaDesconhecida);

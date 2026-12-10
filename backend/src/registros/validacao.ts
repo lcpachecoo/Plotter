@@ -2,14 +2,34 @@ import { Validador } from '../validacao.js';
 
 // Regras de entrada de um registro de aplicação (POST e PUT /registros).
 
-export const TIPOS_INSUMO = ['defensivo', 'fertilizante', 'outro'] as const;
+// Tipos de insumo aceitos. O app mostra um nome legível para cada código
+// (ex.: `fertilizante_foliar` → "Fertilizante foliar"). Até a Etapa 8 havia
+// só `defensivo`, `fertilizante` e `outro`; os registros antigos com
+// `defensivo` são convertidos pela migração em db.ts.
+export const TIPOS_INSUMO = [
+  'herbicida',
+  'inseticida',
+  'fungicida',
+  'acaricida',
+  'nematicida',
+  'adjuvante',
+  'fertilizante',
+  'fertilizante_foliar',
+  'corretivo',
+  'biologico',
+  'tratamento_sementes',
+  'regulador',
+  'outro',
+] as const;
+
+export type TipoInsumo = (typeof TIPOS_INSUMO)[number];
 
 const TAMANHO_MAXIMO_OBSERVACOES = 1000;
 
 export interface RegistroEntrada {
   talhaoId: number;
   insumo: string;
-  tipo: (typeof TIPOS_INSUMO)[number];
+  tipo: TipoInsumo;
   data: string;
   quantidade: string;
   responsavel: string;

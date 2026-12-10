@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:plotter/core/api/plotter_api.dart';
 import 'package:plotter/core/dados/database_helper.dart';
 import 'package:plotter/core/modelos/aviso.dart';
+import 'package:plotter/core/modelos/insumo.dart';
 import 'package:plotter/core/modelos/registro.dart';
+import 'package:plotter/core/modelos/responsavel.dart';
 import 'package:plotter/core/modelos/talhao.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -47,6 +49,8 @@ class PlotterCrud extends ChangeNotifier {
 
   List<Talhao> _talhoes = const [];
   List<Registro> _registros = const [];
+  List<Insumo> _insumos = const [];
+  List<Responsavel> _responsaveis = const [];
 
   StatusServidor _status;
   DateTime? _ultimaSincronizacao;
@@ -93,26 +97,41 @@ class PlotterCrud extends ChangeNotifier {
       .reversed
       .toList();
 
+  /// Pessoas que podem ser escolhidas como responsáveis, em ordem alfabética.
+  List<Responsavel> get responsaveis => List.unmodifiable(_responsaveis);
+
+  /// Insumos do catálogo de um tipo, em ordem alfabética (sugestões do
+  /// campo "Insumo aplicado").
+  List<Insumo> insumosDoTipo(TipoInsumo tipo) =>
+      _insumos.where((i) => i.tipo == tipo).toList(growable: false);
+
   StatusServidor get status => _status;
 
   /// Momento da última sincronização bem-sucedida com o servidor.
   DateTime? get ultimaSincronizacao => _ultimaSincronizacao;
 
-  /// Relê as duas tabelas do banco local e avisa as telas.
+  /// Relê as tabelas do banco local e avisa as telas.
   Future<void> carregar() async {
     final linhasTalhoes = await _db.query('talhoes', orderBy: 'id');
     final linhasRegistros = await _db.query(
       'registros',
       orderBy: 'data DESC, id DESC',
     );
+    final linhasInsumos = await _db.query('insumos', orderBy: 'nome');
+    final linhasResponsaveis = await _db.query('responsaveis', orderBy: 'nome');
 
     _talhoes = linhasTalhoes.map(Talhao.fromMap).toList(growable: false);
     _registros = linhasRegistros.map(Registro.fromMap).toList(growable: false);
+    _insumos = linhasInsumos.map(Insumo.fromMap).toList(growable: false);
+    _responsaveis = linhasResponsaveis
+        .map(Responsavel.fromMap)
+        .toList(growable: false);
     notifyListeners();
   }
 
-  /// Baixa todos os talhões e registros do servidor e substitui a cópia
-  /// local por eles. Sem servidor configurado, apenas relê o banco local.
+  /// Baixa do servidor os talhões, os registros, o catálogo de insumos e as
+  /// pessoas responsáveis, e substitui a cópia local por eles. Sem servidor
+  /// configurado, apenas relê o banco local.
   ///
   /// Se a API não responder, a cópia local continua intacta (o app segue
   /// mostrando os últimos dados recebidos) e a [ApiException] é repassada
@@ -122,8 +141,13 @@ class PlotterCrud extends ChangeNotifier {
     if (api == null) return carregar();
 
     final geracao = _geracao;
-    final (talhoes, registros) = await _chamar(
-      () async => (await api.listarTalhoes(), await api.listarRegistros()),
+    final (talhoes, registros, insumos, responsaveis) = await _chamar(
+      () async => (
+        await api.listarTalhoes(),
+        await api.listarRegistros(),
+        await api.listarInsumos(),
+        await api.listarResponsaveis(),
+      ),
     );
     // O usuário saiu da conta enquanto os dados chegavam: descarta-os.
     if (geracao != _geracao) return;
@@ -132,12 +156,23 @@ class PlotterCrud extends ChangeNotifier {
     await _db.transaction((txn) async {
       await txn.delete('registros');
       await txn.delete('talhoes');
+      await txn.delete('insumos');
+      await txn.delete('responsaveis');
       for (final talhao in talhoes) {
         await txn.insert('talhoes', talhao.toMap());
       }
       for (final registro in registros) {
         await txn.insert('registros', registro.toMap());
       }
+      // Muitas linhas: o batch grava todas de uma vez.
+      final lote = txn.batch();
+      for (final insumo in insumos) {
+        lote.insert('insumos', insumo.toMap());
+      }
+      for (final pessoa in responsaveis) {
+        lote.insert('responsaveis', pessoa.toMap());
+      }
+      await lote.commit(noResult: true);
     });
 
     _ultimaSincronizacao = DateTime.now();
@@ -278,6 +313,34 @@ class PlotterCrud extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------
+  // Pessoas responsáveis
+  // ---------------------------------------------------------------------
+
+  /// Cadastra uma pessoa e devolve-a já com o id. Nome repetido chega como
+  /// [ApiException] (servidor) ou é recusado pelo `UNIQUE` do banco local.
+  Future<Responsavel> inserirResponsavel(String nome) async {
+    final api = _api;
+    final Responsavel salvo;
+    if (api == null) {
+      final repetido = _responsaveis.any(
+        (p) => p.nome.toLowerCase() == nome.toLowerCase(),
+      );
+      if (repetido) {
+        throw const ApiException(
+          'Já existe uma pessoa cadastrada com esse nome.',
+        );
+      }
+      final id = await _db.insert('responsaveis', {'nome': nome});
+      salvo = Responsavel(id: id, nome: nome);
+    } else {
+      salvo = await _chamar(() => api.criarResponsavel(nome));
+      await _db.insert('responsaveis', salvo.toMap());
+    }
+    await carregar();
+    return salvo;
+  }
+
+  // ---------------------------------------------------------------------
   // Servidor e sessão
   // ---------------------------------------------------------------------
 
@@ -306,6 +369,7 @@ class PlotterCrud extends ChangeNotifier {
     await _db.transaction((txn) async {
       await txn.delete('registros');
       await txn.delete('talhoes');
+      await txn.delete('responsaveis');
     });
     _ultimaSincronizacao = null;
     if (_api != null) _status = StatusServidor.verificando;

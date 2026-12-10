@@ -24,12 +24,12 @@ const TALHOES: TalhaoEntrada[] = [
 // [posição do talhão, insumo, tipo, dias a partir de hoje, quantidade, responsável]
 const REGISTROS: [number, string, RegistroEntrada['tipo'], number, string, string][] = [
   [1, 'Ureia 45%', 'fertilizante', -3, '180 kg/ha', 'João Operador'],
-  [2, 'Inseticida Lambda', 'defensivo', -9, '0.3 L/ha', 'Maria Gerente'],
-  [0, 'Fungicida Triazol', 'defensivo', -11, '0.5 L/ha', 'João Operador'],
-  [3, 'Regulador Mepiquat', 'defensivo', -17, '0.6 L/ha', 'Maria Gerente'],
-  [0, 'Inseticida', 'defensivo', 2, '0.4 L/ha', ''],
-  [1, 'Herbicida', 'defensivo', 10, '2 L/ha', ''],
-  [2, 'Fungicida', 'defensivo', 4, '0.5 L/ha', ''],
+  [2, 'Inseticida Lambda', 'inseticida', -9, '0.3 L/ha', 'Maria Gerente'],
+  [0, 'Fungicida Triazol', 'fungicida', -11, '0.5 L/ha', 'João Operador'],
+  [3, 'Regulador Mepiquat', 'regulador', -17, '0.6 L/ha', 'Maria Gerente'],
+  [0, 'Inseticida', 'inseticida', 2, '0.4 L/ha', ''],
+  [1, 'Herbicida', 'herbicida', 10, '2 L/ha', ''],
+  [2, 'Fungicida', 'fungicida', 4, '0.5 L/ha', ''],
   [3, 'Desfolhante', 'outro', 15, '1.5 L/ha', ''],
 ];
 
@@ -55,6 +55,10 @@ export async function inserirCargaDeExemplo(
     await inserirRegistro(banco, {
       talhaoId: ids[pos], insumo, tipo, data: diaRelativo(hoje, dias), quantidade, responsavel, observacoes: '',
     });
+  }
+  // Quem aparece como responsável nos registros vira uma pessoa cadastrada.
+  for (const nome of new Set(REGISTROS.map(([, , , , , responsavel]) => responsavel).filter(Boolean))) {
+    await banco.query('INSERT INTO responsaveis (nome) VALUES ($1) ON CONFLICT (nome) DO NOTHING', [nome]);
   }
   return { talhoes: TALHOES.length, registros: REGISTROS.length };
 }

@@ -118,7 +118,7 @@ void main() {
         Registro(
           talhaoId: crud.talhoes.first.id!,
           insumo: 'Fungicida Novo',
-          tipo: TipoInsumo.defensivo,
+          tipo: TipoInsumo.fungicida,
           data: DateTime(hoje.year, hoje.month, hoje.day + 3),
           quantidade: '1 L/ha',
         ),

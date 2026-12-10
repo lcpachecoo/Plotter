@@ -21,11 +21,16 @@ Produtores agrícolas, gerentes de fazenda e operadores de campo responsáveis p
 Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou o fluxo de navegação completo, ergonomia das ações e acessibilidade; na Etapa 4 os dados passaram a ser gravados em um banco SQLite no próprio aparelho; na Etapa 5 o app passou a usar um backend próprio (API REST + PostgreSQL); na Etapa 6 ganhou a previsão do tempo, vinda do serviço externo OpenWeatherMap; na Etapa 7 ganhou estado global de preferências e lembretes pelas notificações do sistema; na Etapa 8 ganhou login real com JWT, comunicação por HTTPS, testes automatizados com cobertura medida e código organizado por funcionalidade:
 
 - Login real com e-mail e senha conferidos pelo servidor (JWT), sessão lembrada no cofre seguro do aparelho, validação por campo, estado de carregamento e mostrar/ocultar senha
+- **Criar conta** pela tela de login: nome, e-mail e senha (mínimo de 8 caracteres, com confirmação); a conta nova já entra no app
 - Dashboard com painel de status (em dia / pendente), filtro por situação e lista de talhões
 - Detalhes do talhão (cultura, estágio, última e próxima aplicação) com ações conectadas
 - Previsão do tempo dos próximos 5 dias, indicando os dias favoráveis para pulverizar
 - Cadastro, edição e exclusão de talhão (formulário com aviso de alterações não salvas)
 - Lançamento, edição e exclusão de registros de aplicação (formulário com data validada; data futura = aplicação agendada)
+- **13 tipos de insumo** (herbicida, inseticida, fungicida, acaricida, nematicida, adjuvante, fertilizante de solo, fertilizante foliar, corretivo de solo, inoculante/biológico, tratamento de sementes, regulador de crescimento e outro)
+- **Catálogo de insumos no banco de dados** (cerca de 330 princípios ativos e produtos usados no Brasil): ao digitar, o campo "Insumo aplicado" sugere os insumos do tipo escolhido, sem diferenciar acentos; produtos fora da lista podem ser digitados
+- **Dose** só com números e vírgula (letras são bloqueadas e o ponto vira vírgula) e **unidade** em lista (L/ha, mL/ha, kg/ha, g/ha, t/ha), sugerida pelo tipo
+- **Responsável escolhido de uma lista** de pessoas cadastradas no banco, com a opção **"Adicionar pessoa"** no fim da lista
 - Histórico de aplicações em duas abas: realizadas e agendadas
 - Relatórios/indicadores consolidados da fazenda
 - Notificações de aplicações pendentes e agendadas, com contador de não lidas no sino
@@ -93,11 +98,18 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 - Contraste mínimo de 4,5:1 em todos os textos, situação indicada por cor + ícone + texto e suporte ao tamanho de fonte do sistema
 - Suporte a leitores de tela: rótulos descritivos, cabeçalhos navegáveis, anúncio de trocas de aba e filtros, e interface localizada em português
 
+### Insumos, responsáveis e criação de conta (após a Etapa 8)
+
+- **Banco de dados:** duas tabelas novas no PostgreSQL — `insumos` (catálogo, gravado pelo servidor ao iniciar, em `backend/src/insumos/catalogo.ts`) e `responsaveis`. O SQLite do aparelho guarda uma cópia das duas (versão 2 do banco local), para as sugestões funcionarem sem internet
+- **Rotas novas:** `POST /auth/cadastro`, `GET /insumos` (filtros `?tipo=` e `?busca=`), `GET /responsaveis` e `POST /responsaveis`
+- **Migração automática:** registros antigos com o tipo "defensivo" recebem o tipo indicado pelo nome do produto (ex.: "Fungicida Triazol" → fungicida) ou "outro", e quem já aparecia como responsável vira uma pessoa cadastrada
+- **Testes:** 76 no backend e 136 no app, cobrindo cadastro de conta, catálogo, responsáveis, dose e as duas migrações (servidor e aparelho)
+
 ## Limitações Conhecidas
 
 - Sem conexão com o servidor o app permite apenas consultar: criar, editar e excluir exigem a API acessível (ainda não há fila de sincronização offline).
 - Sair da conta apaga o token do aparelho, mas não o invalida no servidor: um token copiado antes vale até expirar (7 dias). O app também não usa *certificate pinning*.
-- Todos os usuários veem a mesma fazenda, sem perfis com permissões diferentes. Os usuários são criados pelo `npm run seed`, sem tela de cadastro nem de troca de senha.
+- Todos os usuários veem a mesma fazenda, sem perfis com permissões diferentes. Qualquer pessoa com o app pode criar uma conta (não há aprovação do gerente) e ainda não há tela de troca de senha.
 - Em desenvolvimento a API pode rodar em HTTP, mas o app só aceita isso para `localhost`/`10.0.2.2` (emulador ou celular por USB). Por Wi-Fi ou em produção, é preciso HTTPS.
 - A API está hospedada no plano gratuito do Render, que "dorme" após 15 minutos sem uso: a primeira requisição depois disso pode levar até 1 minuto (o app espera até 60 s antes de mostrar "O servidor demorou para responder").
 - Se dois aparelhos editarem o mesmo item, prevalece a última gravação (sem detecção de conflito).
@@ -118,13 +130,14 @@ Na Etapa 2 foi construída a camada visual da aplicação; na Etapa 3 ela ganhou
 ## Telas da Aplicação
 
 1. **Login** — tela inicial, autenticação do usuário no servidor (JWT)
+   - **Criar conta** — cadastro de um novo usuário, aberto pelo login
 2. **Dashboard (Talhões)** — visão geral dos talhões ativos, com filtro por situação
 3. **Histórico e Agenda** — abas de aplicações realizadas e agendadas
 4. **Relatórios/Indicadores** — visão consolidada da fazenda para o gerente
 5. **Ajustes** — conta, preferências e status de sincronização
 6. **Detalhes do Talhão** — cultura, estágio e manejo do talhão selecionado
 7. **Cadastro/Edição de Talhão** — criação e edição de talhões
-8. **Novo Registro** — formulário para lançar uma nova aplicação
+8. **Novo Registro** — formulário para lançar uma nova aplicação, com sugestões de insumos do catálogo, dose numérica e escolha do responsável ("Adicionar pessoa")
 9. **Notificações** — avisos de aplicações pendentes e agendadas
 10. **Ajuda e acessibilidade** — como navegar e quais recursos estão disponíveis
 
@@ -207,9 +220,9 @@ Verificações automatizadas (as mesmas que rodam no GitHub Actions a cada envio
 ```bash
 flutter analyze                              # análise estática (modo estrito)
 dart format --output=none --set-exit-if-changed lib test tool
-flutter test --coverage                      # 125 testes: login, segurança, navegação, persistência, API, clima, lembretes...
+flutter test --coverage                      # 136 testes: login, segurança, navegação, persistência, API, clima, lembretes...
 dart run tool/verificar_cobertura.dart       # cobertura por arquivo + mínimo de 70%
-cd backend && npm run verificar              # ESLint + TypeScript + 62 testes com cobertura mínima de 70%
+cd backend && npm run verificar              # ESLint + TypeScript + 76 testes com cobertura mínima de 70%
 ```
 
 O roteiro de teste manual da navegação está em [`docs/etapa-03.md`](docs/etapa-03.md#8-instruções-para-execução-e-teste-da-navegação), o da persistência (incluindo fechar e reabrir o app) em [`docs/etapa-04.md`](docs/etapa-04.md#8-verificação-da-persistência-após-encerrar-e-reabrir-o-app), o do fluxo completo com o backend em [`docs/etapa-05.md`](docs/etapa-05.md#3-passo-a-passo-para-executar-o-fluxo), o da previsão do tempo em [`docs/etapa-06.md`](docs/etapa-06.md#82-roteiro-de-teste-manual), o do estado global e dos lembretes em [`docs/etapa-07.md`](docs/etapa-07.md#102-roteiro-de-teste-manual) e o do login e da segurança em [`docs/etapa-08.md`](docs/etapa-08.md#104-roteiro-de-teste-manual-da-segurança).

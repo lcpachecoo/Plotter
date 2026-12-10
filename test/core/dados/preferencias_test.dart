@@ -75,7 +75,7 @@ void main() {
         id: 5,
         talhaoId: 1,
         insumo: 'Herbicida',
-        tipo: TipoInsumo.defensivo,
+        tipo: TipoInsumo.fungicida,
         data: DateTime(2026, 12),
         quantidade: '2 L/ha',
       );

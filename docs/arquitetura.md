@@ -42,8 +42,8 @@ O estado compartilhado usa o que o próprio Flutter oferece: `ChangeNotifier` + 
 
 | Objeto | O que guarda |
 |---|---|
-| `Sessao` | Usuário logado e token JWT |
-| `PlotterCrud` | Talhões, registros e avisos |
+| `Sessao` | Usuário logado e token JWT (login e criação de conta) |
+| `PlotterCrud` | Talhões, registros, avisos, catálogo de insumos e pessoas responsáveis |
 | `Preferencias` | Escolhas da tela de Ajustes |
 | `Lembretes` | Situação dos lembretes no aparelho |
 
@@ -78,6 +78,8 @@ backend/test/        testes da API
 | `ChangeNotifier` para o estado global | Mecanismo nativo do Flutter, suficiente para o tamanho do projeto (Etapa 7) |
 | Notificações locais | Lembram o produtor no dia da aplicação mesmo sem internet (Etapa 7) |
 | JWT + `flutter_secure_storage` + HTTPS | Login real, token guardado no cofre do sistema e comunicação criptografada (Etapa 8) |
+| Catálogo de insumos e responsáveis no banco | As opções ficam no servidor (tabelas `insumos` e `responsaveis`) e o app guarda uma cópia no SQLite, para sugerir enquanto o usuário digita mesmo sem internet |
+| Criação de conta pelo app | Cada pessoa cria o próprio acesso; a senha é validada no app e no servidor (mínimo de 8 caracteres) |
 
 ## 6. Onde encontrar mais detalhes
 

@@ -68,12 +68,31 @@ class LoginFalso {
       });
     }
 
+    // Criação de conta: o e-mail de teste já está em uso.
+    if (req.method == 'POST' && req.url.path == '/auth/cadastro') {
+      final corpo = jsonDecode(req.body) as Map<String, Object?>;
+      if (corpo['email'] == emailDeTeste) {
+        return json({
+          'erro': 'Já existe uma conta com este e-mail.',
+          'campos': {'email': 'Já existe uma conta com este e-mail.'},
+        }, 409);
+      }
+      return json({
+        'token': token,
+        'expiraEm': DateTime.now().toIso8601String(),
+        'usuario': {'id': 2, 'nome': corpo['nome'], 'email': corpo['email']},
+      }, 201);
+    }
+
     final autorizado = req.headers['Authorization'] == 'Bearer $token';
     if (recusarToken || !autorizado) {
       return json({'erro': 'Sua sessão expirou. Entre novamente.'}, 401);
     }
     if (req.method == 'GET' &&
-        (req.url.path == '/talhoes' || req.url.path == '/registros')) {
+        (req.url.path == '/talhoes' ||
+            req.url.path == '/registros' ||
+            req.url.path == '/insumos' ||
+            req.url.path == '/responsaveis')) {
       return json([]);
     }
     return json({'erro': 'Rota não existe.'}, 404);

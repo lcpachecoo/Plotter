@@ -1,15 +1,35 @@
-enum TipoInsumo { defensivo, fertilizante, outro }
+/// Tipo do insumo aplicado. O [codigo] é o valor gravado no banco e trocado
+/// com a API; o [label] é o nome mostrado na tela.
+enum TipoInsumo {
+  herbicida('herbicida', 'Herbicida', 'L/ha'),
+  inseticida('inseticida', 'Inseticida', 'L/ha'),
+  fungicida('fungicida', 'Fungicida', 'L/ha'),
+  acaricida('acaricida', 'Acaricida', 'L/ha'),
+  nematicida('nematicida', 'Nematicida', 'L/ha'),
+  adjuvante('adjuvante', 'Adjuvante', 'mL/ha'),
+  fertilizante('fertilizante', 'Fertilizante de solo', 'kg/ha'),
+  fertilizanteFoliar('fertilizante_foliar', 'Fertilizante foliar', 'L/ha'),
+  corretivo('corretivo', 'Corretivo de solo', 't/ha'),
+  biologico('biologico', 'Inoculante / biológico', 'mL/ha'),
+  tratamentoSementes('tratamento_sementes', 'Tratamento de sementes', 'mL/ha'),
+  regulador('regulador', 'Regulador de crescimento', 'L/ha'),
+  outro('outro', 'Outro', 'L/ha');
 
-extension TipoInsumoLabel on TipoInsumo {
-  String get label {
-    switch (this) {
-      case TipoInsumo.defensivo:
-        return 'Defensivo';
-      case TipoInsumo.fertilizante:
-        return 'Fertilizante';
-      case TipoInsumo.outro:
-        return 'Outro';
+  const TipoInsumo(this.codigo, this.label, this.unidadeSugerida);
+
+  final String codigo;
+  final String label;
+
+  /// Unidade que já vem escolhida no formulário ao selecionar o tipo.
+  final String unidadeSugerida;
+
+  /// Converte o código vindo do banco ou da API. Códigos desconhecidos
+  /// (como o antigo "defensivo", anterior à lista completa) viram [outro].
+  static TipoInsumo doCodigo(String codigo) {
+    for (final tipo in values) {
+      if (tipo.codigo == codigo) return tipo;
     }
+    return outro;
   }
 }
 
@@ -55,7 +75,7 @@ class Registro {
     'id': id,
     'talhao_id': talhaoId,
     'insumo': insumo,
-    'tipo': tipo.name,
+    'tipo': tipo.codigo,
     'data': _dataIso(data),
     'quantidade': quantidade,
     'responsavel': responsavel,
@@ -67,7 +87,7 @@ class Registro {
     id: map['id'] as int,
     talhaoId: map['talhao_id'] as int,
     insumo: map['insumo'] as String,
-    tipo: TipoInsumo.values.byName(map['tipo'] as String),
+    tipo: TipoInsumo.doCodigo(map['tipo'] as String),
     data: DateTime.parse(map['data'] as String),
     quantidade: map['quantidade'] as String,
     responsavel: map['responsavel'] as String,
@@ -78,7 +98,7 @@ class Registro {
   Map<String, Object?> toJson() => {
     'talhaoId': talhaoId,
     'insumo': insumo,
-    'tipo': tipo.name,
+    'tipo': tipo.codigo,
     'data': _dataIso(data),
     'quantidade': quantidade,
     'responsavel': responsavel,
@@ -90,7 +110,7 @@ class Registro {
     id: json['id'] as int,
     talhaoId: json['talhaoId'] as int,
     insumo: json['insumo'] as String,
-    tipo: TipoInsumo.values.byName(json['tipo'] as String),
+    tipo: TipoInsumo.doCodigo(json['tipo'] as String),
     data: DateTime.parse(json['data'] as String),
     quantidade: json['quantidade'] as String,
     responsavel: json['responsavel'] as String,

@@ -266,7 +266,7 @@ void main() {
                     id: 1,
                     talhaoId: 1,
                     insumo: 'Fungicida',
-                    tipo: TipoInsumo.defensivo,
+                    tipo: TipoInsumo.fungicida,
                     data: data,
                     quantidade: '0.5 L/ha',
                   ),

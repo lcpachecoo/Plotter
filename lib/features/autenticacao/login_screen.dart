@@ -217,9 +217,20 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Divider(),
                     const SizedBox(height: 12),
                     Text(
-                      'O acesso de cada pessoa da fazenda é criado pelo gerente.',
+                      'Ainda não tem conta?',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    PrimaryButton(
+                      label: 'Criar conta',
+                      icon: Icons.person_add_alt_1_outlined,
+                      outlined: true,
+                      onPressed: _entrando
+                          ? null
+                          : () =>
+                                Navigator.of(context)
+                                    .pushNamed(AppRoutes.cadastro),
                     ),
                   ],
                 ),

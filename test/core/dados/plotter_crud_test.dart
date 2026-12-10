@@ -78,7 +78,7 @@ void main() {
         Registro(
           talhaoId: talhao.id!,
           insumo: 'Fungicida',
-          tipo: TipoInsumo.defensivo,
+          tipo: TipoInsumo.fungicida,
           data: hoje.subtract(const Duration(days: 2)),
           quantidade: '0.5 L/ha',
         ),
@@ -126,7 +126,7 @@ void main() {
         Registro(
           talhaoId: talhao.id!,
           insumo: 'Herbicida',
-          tipo: TipoInsumo.defensivo,
+          tipo: TipoInsumo.fungicida,
           data: DateTime.now(),
           quantidade: '2 L/ha',
         ),
@@ -150,7 +150,7 @@ void main() {
         Registro(
           talhaoId: talhao.id!,
           insumo: 'Inseticida',
-          tipo: TipoInsumo.defensivo,
+          tipo: TipoInsumo.fungicida,
           data: DateTime(2026, 9, 12),
           quantidade: '0.3 L/ha',
           responsavel: 'João Operador',
