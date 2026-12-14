@@ -10,22 +10,25 @@ import {
 } from '../src/carga-inicial.js';
 import { ErroDeConfiguracao } from '../src/config.js';
 import { listarRegistros } from '../src/registros/repositorio.js';
-import { bancoEmMemoria } from './apoio.js';
+import { listarTalhoes } from '../src/talhoes/repositorio.js';
+import { bancoComUsuariosDeTeste, bancoEmMemoria } from './apoio.js';
 
 // Testes da carga de exemplo e do usuário de demonstração (`npm run seed`).
 
 describe('carga de exemplo', () => {
-  it('grava os talhões e registros só quando o banco está vazio', async () => {
-    const banco = await bancoEmMemoria();
+  it('grava os talhões e registros só quando a fazenda da conta está vazia', async () => {
+    const banco = await bancoComUsuariosDeTeste();
 
-    const primeira = await inserirCargaDeExemplo(banco, new Date(2026, 11, 3));
-    const segunda = await inserirCargaDeExemplo(banco);
+    const primeira = await inserirCargaDeExemplo(banco, 1, new Date(2026, 11, 3));
+    const segunda = await inserirCargaDeExemplo(banco, 1);
 
     expect(primeira).toEqual({ talhoes: 4, registros: 8 });
     expect(segunda).toBeNull();
-    const registros = await listarRegistros(banco);
+    const registros = await listarRegistros(banco, 1);
     expect(registros).toHaveLength(8);
     expect(registros[0].data).toBe('2026-12-18'); // desfolhante, daqui a 15 dias
+    // A carga é só da conta indicada: a outra continua vazia.
+    expect(await listarTalhoes(banco, 2)).toEqual([]);
   });
 
   it('calcula datas relativas atravessando o mês', () => {
@@ -43,8 +46,9 @@ describe('usuário de demonstração', () => {
       SEED_USUARIO_SENHA: 'uma-senha-longa',
     })!;
 
-    expect(await garantirUsuario(banco, usuario)).toBe('criado');
-    expect(await garantirUsuario(banco, usuario)).toBe('existente');
+    const criado = await garantirUsuario(banco, usuario);
+    expect(criado.situacao).toBe('criado');
+    expect(await garantirUsuario(banco, usuario)).toEqual({ situacao: 'existente', id: criado.id });
 
     const gravado = await buscarUsuarioPorEmail(banco, 'produtor@fazenda.com');
     expect(gravado?.senhaHash).not.toContain('uma-senha-longa');

@@ -37,7 +37,7 @@ const respostaOpenWeather = {
   cod: '200',
   cnt: 11,
   list: [
-    // 13/11: bom de manhã, quente ao meio-dia e chuva à tarde.
+    // 13/11: tempo bom de manhã, quente ao meio-dia e chuva à tarde.
     periodo('2026-11-13T03:00', { pop: 0.8, chuva: 1.2 }),
     periodo('2026-11-13T06:00', { temp: 21 }),
     periodo('2026-11-13T09:00', { temp: 26 }),
@@ -119,23 +119,42 @@ describe('GET /clima/previsao', () => {
       ventoKmh: 7.2,
       probChuva: 90,
       chuvaMm: 3.7,
-      pulverizacao: {
-        adequada: true,
-        motivo: 'Janela favorável: 06h–12h.',
-        horarios: ['06:00', '09:00'],
-      },
     });
     expect(dia14.ventoKmh).toBe(16.2);
-    expect(dia14.pulverizacao).toEqual({
-      adequada: false,
-      motivo: 'Vento acima de 10 km/h: risco de deriva do produto.',
-      horarios: [],
-    });
-    expect(dia15.pulverizacao.adequada).toBe(false);
-    expect(dia15.pulverizacao.motivo).toContain('período diurno');
+    expect(dia15.tempMax).toBe(25);
   });
 
-  it('informa chuva como motivo quando chove o dia todo', async () => {
+  it('usa a localização enviada pelo aparelho', async () => {
+    const { app, fetchFalso } = criar(async () => respostaJson(respostaOpenWeather));
+
+    await app.get('/clima/previsao?lat=-23.55&lon=-46.63').expect(200);
+
+    const url = fetchFalso.mock.calls[0][0] as URL;
+    expect(url.searchParams.get('lat')).toBe('-23.55');
+    expect(url.searchParams.get('lon')).toBe('-46.63');
+  });
+
+  it('recusa localização inválida ou incompleta (400)', async () => {
+    const { app, fetchFalso } = criar(async () => respostaJson(respostaOpenWeather));
+
+    for (const consulta of ['lat=abc&lon=10', 'lat=95&lon=10', 'lat=-10', 'lon=10', 'lat=&lon=']) {
+      const res = await app.get(`/clima/previsao?${consulta}`).expect(400);
+      expect(res.body.erro).toContain('Localização inválida');
+    }
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  it('sem localização e sem coordenadas padrão no .env responde 400', async () => {
+    const { app, fetchFalso } = criar(async () => respostaJson(respostaOpenWeather), {
+      config: { apiKey: CHAVE },
+    });
+
+    const res = await app.get('/clima/previsao').expect(400);
+    expect(res.body.erro).toContain('Informe a localização');
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  it('não envia avaliação de pulverização, só o tempo', async () => {
     const chuvoso = {
       list: ['06', '09', '12', '15'].map((h) =>
         periodo(`2026-11-20T${h}:00`, { pop: 1, chuva: 4, icone: '10d', descricao: 'chuva moderada' }),
@@ -149,8 +168,8 @@ describe('GET /clima/previsao', () => {
       descricao: 'Chuva moderada',
       chuvaMm: 16,
       probChuva: 100,
-      pulverizacao: { adequada: false, motivo: 'Chuva prevista durante o dia: o produto pode ser lavado.' },
     });
+    expect(res.body.dias[0]).not.toHaveProperty('pulverizacao');
   });
 
   it('guarda a previsão por 30 minutos antes de consultar de novo', async () => {
@@ -169,12 +188,23 @@ describe('GET /clima/previsao', () => {
     expect(fetchFalso).toHaveBeenCalledTimes(2);
   });
 
+  it('o cache é separado por local', async () => {
+    const { app, fetchFalso } = criar(async () => respostaJson(respostaOpenWeather));
+
+    await app.get('/clima/previsao?lat=-17.791&lon=-50.921').expect(200);
+    await app.get('/clima/previsao?lat=-17.792&lon=-50.919').expect(200); // mesmo lugar (~100 m)
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+
+    await app.get('/clima/previsao?lat=-23.55&lon=-46.63').expect(200);
+    expect(fetchFalso).toHaveBeenCalledTimes(2);
+  });
+
   it('devolve lista vazia quando o serviço não tem previsão (ausência de dados)', async () => {
     const { app } = criar(async () => respostaJson({ cod: '200', cnt: 0, list: [], city: {} }));
 
     const res = await app.get('/clima/previsao').expect(200);
     expect(res.body.dias).toEqual([]);
-    expect(res.body.local).toBe('Fazenda');
+    expect(res.body.local).toBe('Sua localização');
   });
 });
 
@@ -189,11 +219,12 @@ describe('falhas do serviço externo', () => {
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 
-  it('coordenadas inválidas também contam como não configurado', async () => {
+  it('coordenadas padrão inválidas no .env são ignoradas', async () => {
     const { app } = criar(async () => respostaJson(respostaOpenWeather), {
       config: { apiKey: CHAVE, latitude: Number.NaN, longitude: -50.92 },
     });
-    await app.get('/clima/previsao').expect(503);
+    await app.get('/clima/previsao').expect(400);
+    await app.get('/clima/previsao?lat=-17.79&lon=-50.92').expect(200);
   });
 
   it('chave recusada (401) vira 502 sem expor a chave', async () => {

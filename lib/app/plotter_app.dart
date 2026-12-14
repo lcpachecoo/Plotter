@@ -7,6 +7,7 @@ import 'package:plotter/core/dados/preferencias.dart';
 import 'package:plotter/core/ui/app_theme.dart';
 import 'package:plotter/features/autenticacao/sessao.dart';
 import 'package:plotter/features/clima/clima_repositorio.dart';
+import 'package:plotter/features/clima/localizacao.dart';
 import 'package:plotter/features/lembretes/lembretes.dart';
 
 /// O aplicativo: estados globais, tema, idioma e navegação.
@@ -21,12 +22,17 @@ class PlotterApp extends StatefulWidget {
   final Lembretes lembretes;
   final Sessao sessao;
 
+  /// Localização do aparelho, para o clima. Os testes passam um falso; sem
+  /// ele, usa o recurso nativo.
+  final Localizador? localizador;
+
   const PlotterApp({
     super.key,
     required this.crud,
     required this.preferencias,
     required this.lembretes,
     required this.sessao,
+    this.localizador,
   });
 
   @override
@@ -35,7 +41,10 @@ class PlotterApp extends StatefulWidget {
 
 class _PlotterAppState extends State<PlotterApp> {
   final _navegador = GlobalKey<NavigatorState>();
-  late final _clima = ClimaRepositorio(widget.crud);
+  late final _clima = ClimaRepositorio(
+    widget.crud,
+    localizador: widget.localizador,
+  );
 
   /// Situação da sessão vista na última notificação. Lida já no initState:
   /// com o app aberto por uma sessão salva, a primeira notificação pode ser

@@ -75,10 +75,11 @@ class AjudaScreen extends StatelessWidget {
                 icone: Icons.wb_sunny_outlined,
                 titulo: 'Previsão do tempo',
                 texto:
-                    'O detalhe do talhão mostra a previsão dos próximos 5 dias e indica '
-                    'os dias favoráveis para pulverizar (pouco vento, sem chuva, sem '
-                    'calor excessivo). Ao lançar uma aplicação para hoje ou para os '
-                    'próximos dias, o formulário mostra a previsão da data escolhida.',
+                    'Ao abrir o app, o Plotter pede acesso à localização para mostrar o '
+                    'clima de onde você está. O detalhe do talhão mostra a previsão dos '
+                    'próximos 5 dias (temperatura, chuva, vento e umidade). Ao lançar uma '
+                    'aplicação para hoje ou para os próximos dias, o formulário mostra a '
+                    'previsão da data escolhida.',
               ),
               SizedBox(height: 12),
               _ItemAjuda(

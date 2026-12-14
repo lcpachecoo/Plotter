@@ -1,14 +1,14 @@
-/// Previsão do tempo da fazenda (Etapa 6).
+/// Previsão do tempo do local onde o usuário está (Etapa 6).
 ///
-/// Vem da rota `GET /clima/previsao` do backend, que consulta o serviço
-/// externo OpenWeatherMap e devolve um resumo por dia, já com a avaliação das
-/// condições para pulverização. Não é gravada no banco local: é um dado que
-/// envelhece rápido e só faz sentido consultado na hora.
+/// Vem da rota `GET /clima/previsao?lat=..&lon=..` do backend, que consulta o
+/// serviço externo OpenWeatherMap e devolve um resumo do tempo por dia. Não é
+/// gravada no banco local: é um dado que envelhece rápido e só faz sentido
+/// consultado na hora.
 class PrevisaoTempo {
   /// Serviço de origem dos dados ("OpenWeatherMap").
   final String fonte;
 
-  /// Localidade mais próxima das coordenadas da fazenda.
+  /// Localidade mais próxima da localização do aparelho.
   final String local;
 
   /// Momento em que o servidor obteve a previsão do serviço externo.
@@ -63,15 +63,6 @@ class PrevisaoDia {
   final int probChuva;
   final double chuvaMm;
 
-  /// Se há ao menos um horário do dia com condições para pulverizar.
-  final bool adequada;
-
-  /// Explicação da avaliação ("Janela favorável: 06h–12h.").
-  final String motivo;
-
-  /// Início dos intervalos de 3 horas favoráveis ("06:00").
-  final List<String> horarios;
-
   const PrevisaoDia({
     required this.data,
     required this.descricao,
@@ -82,15 +73,11 @@ class PrevisaoDia {
     required this.ventoKmh,
     required this.probChuva,
     required this.chuvaMm,
-    required this.adequada,
-    required this.motivo,
-    this.horarios = const [],
   });
 
   factory PrevisaoDia.fromJson(Map<String, Object?> json) {
-    final pulverizacao = json['pulverizacao'] as Map<String, Object?>;
     return PrevisaoDia(
-      // A data chega como "aaaa-mm-dd", no fuso da fazenda.
+      // A data chega como "aaaa-mm-dd", no fuso do local consultado.
       data: DateTime.parse(json['data'] as String),
       descricao: json['descricao'] as String,
       icone: json['icone'] as String,
@@ -100,9 +87,6 @@ class PrevisaoDia {
       ventoKmh: (json['ventoKmh'] as num).toDouble(),
       probChuva: (json['probChuva'] as num).round(),
       chuvaMm: (json['chuvaMm'] as num).toDouble(),
-      adequada: pulverizacao['adequada'] as bool,
-      motivo: pulverizacao['motivo'] as String,
-      horarios: (pulverizacao['horarios'] as List<Object?>).cast<String>(),
     );
   }
 

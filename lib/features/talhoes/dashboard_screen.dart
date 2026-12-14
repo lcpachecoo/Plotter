@@ -4,13 +4,13 @@ import 'package:plotter/app/home_shell.dart';
 import 'package:plotter/core/api/plotter_api.dart';
 import 'package:plotter/core/dados/plotter_crud.dart';
 import 'package:plotter/core/dados/preferencias.dart';
-import 'package:plotter/core/modelos/talhao.dart';
 import 'package:plotter/core/ui/app_feedback.dart';
 import 'package:plotter/core/ui/app_theme.dart';
 import 'package:plotter/core/ui/esqueleto_carregando.dart';
 import 'package:plotter/core/ui/section_header.dart';
-import 'package:plotter/core/ui/stat_tile.dart';
 import 'package:plotter/features/autenticacao/sair_da_conta.dart';
+import 'package:plotter/features/clima/clima_repositorio.dart';
+import 'package:plotter/features/clima/localizacao.dart';
 import 'package:plotter/features/talhoes/talhao_card.dart';
 
 /// Tela Dashboard (Home): visão geral dos talhões ativos da fazenda.
@@ -26,22 +26,19 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  /// Filtro ativo do painel de status. `null` significa "todos os talhões".
-  TalhaoStatus? _filtro;
-
-  List<Talhao> _filtrar(List<Talhao> todos) {
-    if (_filtro == null) return todos;
-    return todos.where((t) => t.status == _filtro).toList(growable: false);
-  }
-
-  void _alternarFiltro(TalhaoStatus status) {
-    final novo = _filtro == status ? null : status;
-    setState(() => _filtro = novo);
-
-    final mensagem = novo == null
-        ? 'Filtro removido. Exibindo todos os talhões.'
-        : 'Exibindo apenas talhões com situação ${novo.label}.';
-    AppFeedback.informacao(context, mensagem);
+  @override
+  void initState() {
+    super.initState();
+    // Ao abrir a tela inicial, pede a permissão de localização: só com ela o
+    // app mostra o clima de onde o usuário está. Depois do primeiro quadro,
+    // para o pedido do sistema aparecer sobre a tela já desenhada.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final clima = ClimaScope.read(context);
+      if (clima.disponivel && clima.localizacao is! LocalizacaoObtida) {
+        clima.solicitarLocalizacao();
+      }
+    });
   }
 
   Future<void> _novoTalhao() async {
@@ -76,11 +73,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // (cadastro, edição, exclusão) reconstrói o Dashboard automaticamente.
     final crud = PlotterCrudScope.of(context);
     final todos = crud.talhoes;
-    final visiveis = _filtrar(todos);
-    final pendentes = todos
-        .where((t) => t.status == TalhaoStatus.pendente)
-        .length;
-    final emDia = todos.where((t) => t.status == TalhaoStatus.feito).length;
     // Estado global (Etapa 7): o contador junta os avisos derivados dos dados
     // com o que o usuário já leu na tela de Notificações.
     final naoLidas = PreferenciasScope.of(context).naoLidos(crud.avisos);
@@ -170,61 +162,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // evitando corte de texto quando a fonte está ampliada.
             final escala = MediaQuery.textScalerOf(context).scale(16) / 16;
 
-            final painel = [
-              StatTile(
-                label: 'Talhões em dia',
-                value: '$emDia',
-                icon: Icons.check_circle_outline,
-                color: AppTheme.doneGreen,
-                selecionado: _filtro == TalhaoStatus.feito,
-                onTap: () => _alternarFiltro(TalhaoStatus.feito),
-              ),
-              StatTile(
-                label: 'Talhões pendentes',
-                value: '$pendentes',
-                icon: Icons.warning_amber_rounded,
-                color: AppTheme.pendingOrange,
-                selecionado: _filtro == TalhaoStatus.pendente,
-                onTap: () => _alternarFiltro(TalhaoStatus.pendente),
-              ),
-            ];
-
             return SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Painel de status responsivo: empilha em telas estreitas e
-                  // fica lado a lado em telas largas.
-                  if (isWide)
-                    Row(
-                      children: [
-                        Expanded(child: painel[0]),
-                        const SizedBox(width: 12),
-                        Expanded(child: painel[1]),
-                      ],
-                    )
-                  else
-                    Column(
-                      children: [
-                        painel[0],
-                        const SizedBox(height: 12),
-                        painel[1],
-                      ],
-                    ),
                   if (crud.status == StatusServidor.offline) ...[
-                    const SizedBox(height: 12),
                     _AvisoOffline(onTentarDeNovo: _atualizar),
+                    const SizedBox(height: 24),
                   ],
-                  if (_filtro != null) ...[
-                    const SizedBox(height: 12),
-                    _AvisoFiltro(
-                      status: _filtro!,
-                      onLimpar: () => _alternarFiltro(_filtro!),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
                   SectionHeader(
                     title: 'Talhões ativos',
                     actionLabel: 'Ver histórico',
@@ -244,17 +191,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const EsqueletoCarregando(
                       descricao: 'Carregando os talhões do servidor…',
                     )
-                  else if (visiveis.isEmpty)
-                    _ListaVazia(
-                      onLimpar: _filtro == null
-                          ? null
-                          : () => _alternarFiltro(_filtro!),
-                    )
+                  else if (todos.isEmpty)
+                    const _ListaVazia()
                   else
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      itemCount: visiveis.length,
+                      itemCount: todos.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: crossAxisCount,
                         mainAxisExtent: 186 * escala,
@@ -262,7 +205,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         mainAxisSpacing: 12,
                       ),
                       itemBuilder: (context, index) {
-                        final talhao = visiveis[index];
+                        final talhao = todos[index];
                         return TalhaoCard(
                           talhao: talhao,
                           proximaAplicacao: crud.resumoProximaAplicacao(
@@ -279,44 +222,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-/// Faixa que deixa explícito que a lista está filtrada e oferece a saída do
-/// filtro a um toque de distância.
-class _AvisoFiltro extends StatelessWidget {
-  final TalhaoStatus status;
-  final VoidCallback onLimpar;
-
-  const _AvisoFiltro({required this.status, required this.onLimpar});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      decoration: BoxDecoration(
-        color: AppTheme.lightGreen.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.primaryGreen.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.filter_alt, color: AppTheme.darkGreen),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Filtrando por: ${status.label}',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-          TextButton.icon(
-            onPressed: onLimpar,
-            icon: const Icon(Icons.close, size: 20),
-            label: const Text('Limpar'),
-          ),
-        ],
       ),
     );
   }
@@ -366,12 +271,9 @@ class _AvisoOffline extends StatelessWidget {
   }
 }
 
-/// Estado vazio da lista: sem [onLimpar] significa que não há nenhum talhão
-/// gravado (e não apenas um filtro sem resultados).
+/// Estado vazio da lista: nenhum talhão gravado ainda.
 class _ListaVazia extends StatelessWidget {
-  final VoidCallback? onLimpar;
-
-  const _ListaVazia({this.onLimpar});
+  const _ListaVazia();
 
   @override
   Widget build(BuildContext context) {
@@ -387,20 +289,10 @@ class _ListaVazia extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              onLimpar == null
-                  ? 'Nenhum talhão cadastrado ainda. Toque em "Novo talhão" para começar.'
-                  : 'Nenhum talhão nessa situação no momento.',
+              'Nenhum talhão cadastrado ainda. Toque em "Novo talhão" para começar.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
-            if (onLimpar != null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: onLimpar,
-                icon: const Icon(Icons.clear_all),
-                label: const Text('Mostrar todos os talhões'),
-              ),
-            ],
           ],
         ),
       ),

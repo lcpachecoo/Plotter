@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { criarApp } from '../src/app.js';
-import { bancoEmMemoria, clienteAutenticado, CONFIG_TOKEN } from './apoio.js';
+import { bancoComUsuariosDeTeste, clienteAutenticado, CONFIG_TOKEN, TOKEN_OUTRA_CONTA } from './apoio.js';
 
 // Testes das rotas de talhões e registros com um PostgreSQL em memória
 // (pg-mem): cada teste começa com o banco vazio e não depende de servidor
@@ -9,9 +9,12 @@ import { bancoEmMemoria, clienteAutenticado, CONFIG_TOKEN } from './apoio.js';
 // casos sem token ou com token inválido estão em auth.test.ts.
 
 let api: ReturnType<typeof clienteAutenticado>;
+let outraConta: ReturnType<typeof clienteAutenticado>;
 
 beforeEach(async () => {
-  api = clienteAutenticado(criarApp(await bancoEmMemoria(), { token: CONFIG_TOKEN }));
+  const app = criarApp(await bancoComUsuariosDeTeste(), { token: CONFIG_TOKEN });
+  api = clienteAutenticado(app);
+  outraConta = clienteAutenticado(app, TOKEN_OUTRA_CONTA);
 });
 
 const talhaoValido = {
@@ -165,5 +168,38 @@ describe('entradas inválidas', () => {
     await api.put('/talhoes/999').send(talhaoValido).expect(404);
     await api.delete('/registros/999').expect(404);
     await api.get('/nada').expect(404);
+  });
+});
+
+describe('uma fazenda por conta', () => {
+  it('outra conta não vê nem altera os talhões e registros desta', async () => {
+    // Arrange
+    const talhaoId = await criarTalhao();
+    const registro = await api.post('/registros').send(registroValido(talhaoId)).expect(201);
+
+    // Act + Assert: listas vazias para a outra conta...
+    await outraConta.get('/talhoes').expect(200, []);
+    await outraConta.get('/registros').expect(200, []);
+    // ...e o talhão e o registro "não existem" para ela.
+    await outraConta.get(`/talhoes/${talhaoId}`).expect(404);
+    await outraConta.put(`/talhoes/${talhaoId}`).send(talhaoValido).expect(404);
+    await outraConta.delete(`/talhoes/${talhaoId}`).expect(404);
+    await outraConta.get(`/registros/${registro.body.id}`).expect(404);
+    await outraConta.put(`/registros/${registro.body.id}`).send(registroValido(talhaoId)).expect(400);
+    await outraConta.delete(`/registros/${registro.body.id}`).expect(404);
+    await outraConta.post('/registros').send(registroValido(talhaoId)).expect(400);
+
+    // Os dados continuam intactos para a dona.
+    await api.get(`/talhoes/${talhaoId}`).expect(200);
+    const registros = await api.get('/registros').expect(200);
+    expect(registros.body).toHaveLength(1);
+  });
+
+  it('cada conta tem a própria lista de responsáveis', async () => {
+    await api.post('/responsaveis').send({ nome: 'João Operador' }).expect(201);
+
+    await outraConta.get('/responsaveis').expect(200, []);
+    // O mesmo nome pode existir nas duas contas.
+    await outraConta.post('/responsaveis').send({ nome: 'João Operador' }).expect(201);
   });
 });

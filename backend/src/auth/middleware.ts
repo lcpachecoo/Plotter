@@ -1,7 +1,7 @@
-import type { RequestHandler } from 'express';
+import type { RequestHandler, Response } from 'express';
 
 import { HttpError } from '../erros.js';
-import { type ConfigToken, verificarToken } from './token.js';
+import { type ConfigToken, type UsuarioDoToken, verificarToken } from './token.js';
 
 // Protege as rotas de dados: só passa quem envia um JWT válido no cabeçalho
 //
@@ -23,4 +23,10 @@ export function exigirAutenticacao(config: ConfigToken): RequestHandler {
     }
     next();
   };
+}
+
+// Id do usuário logado, gravado por `exigirAutenticacao`. É por ele que cada
+// conta acessa apenas a própria fazenda.
+export function usuarioLogado(res: Response): number {
+  return (res.locals.usuario as UsuarioDoToken).id;
 }

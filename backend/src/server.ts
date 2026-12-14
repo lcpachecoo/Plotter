@@ -38,8 +38,8 @@ try {
 const clima = new ServicoClima(config.clima);
 if (!clima.configurado) {
   console.warn(
-    'Previsão do tempo desativada: defina OPENWEATHER_API_KEY, FAZENDA_LAT e ' +
-      'FAZENDA_LON no arquivo .env (veja .env.example).',
+    'Previsão do tempo desativada: defina OPENWEATHER_API_KEY no arquivo .env ' +
+      '(veja .env.example).',
   );
 }
 

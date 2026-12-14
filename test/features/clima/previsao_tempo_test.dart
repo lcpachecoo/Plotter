@@ -10,6 +10,7 @@ import 'package:plotter/core/dados/plotter_crud.dart';
 import 'package:plotter/core/modelos/registro.dart';
 import 'package:plotter/core/ui/app_theme.dart';
 import 'package:plotter/features/clima/clima_repositorio.dart';
+import 'package:plotter/features/clima/localizacao.dart';
 import 'package:plotter/features/clima/previsao_tempo_card.dart';
 import 'package:plotter/features/registros/novo_registro_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -18,7 +19,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 ///
 /// O backend é simulado por um [MockClient] que responde à rota
 /// `GET /clima/previsao` com o mesmo JSON da API real (que, por sua vez,
-/// resume a resposta do OpenWeatherMap).
+/// resume a resposta do OpenWeatherMap). A localização do aparelho vem de
+/// um [_LocalizadorFalso].
 void main() {
   final hoje = DateUtils.dateOnly(DateTime.now());
   final amanha = hoje.add(const Duration(days: 1));
@@ -26,15 +28,14 @@ void main() {
   late _ServidorFalso servidor;
   late PlotterCrud crud;
   late ClimaRepositorio clima;
+  late _LocalizadorFalso localizador;
 
   setUp(() async {
     servidor = _ServidorFalso(
       _previsaoJson([
-        _diaJson(hoje, adequada: true, motivo: 'Janela favorável: 06h–12h.'),
+        _diaJson(hoje),
         _diaJson(
           amanha,
-          adequada: false,
-          motivo: 'Vento acima de 10 km/h: risco de deriva do produto.',
           descricao: 'Chuva leve',
           icone: '10d',
           chuvaMm: 3.2,
@@ -51,29 +52,37 @@ void main() {
         client: MockClient(servidor.responder),
       ),
     );
-    clima = ClimaRepositorio(crud);
+    localizador = _LocalizadorFalso();
+    clima = ClimaRepositorio(crud, localizador: localizador);
+    await clima.solicitarLocalizacao();
   });
 
   tearDown(() => crud.fechar());
 
   group('cliente da API', () {
-    test('consulta GET /clima/previsao e converte o JSON', () async {
-      final previsao = await clima.previsao();
+    test(
+      'consulta GET /clima/previsao com a localização e converte o JSON',
+      () async {
+        final previsao = await clima.previsao();
 
-      expect(servidor.pedidos.single.method, 'GET');
-      expect(servidor.pedidos.single.url.path, '/clima/previsao');
-      expect(previsao.fonte, 'OpenWeatherMap');
-      expect(previsao.local, 'Rio Verde');
-      expect(previsao.dias, hasLength(2));
+        expect(servidor.pedidos.single.method, 'GET');
+        expect(servidor.pedidos.single.url.path, '/clima/previsao');
+        expect(servidor.pedidos.single.url.queryParameters, {
+          'lat': '-17.7923',
+          'lon': '-50.9192',
+        });
+        expect(previsao.fonte, 'OpenWeatherMap');
+        expect(previsao.local, 'Rio Verde');
+        expect(previsao.dias, hasLength(2));
 
-      final dia = previsao.doDia(amanha)!;
-      expect(dia.adequada, isFalse);
-      expect(dia.descricao, 'Chuva leve');
-      expect(dia.faixaTemperatura, '18–29 °C');
-      expect(dia.resumoChuvaVento, 'Chuva 80% (3,2 mm) · Vento 14 km/h');
-      expect(previsao.doDia(hoje.add(const Duration(days: 9))), isNull);
-      expect(crud.status, StatusServidor.conectado);
-    });
+        final dia = previsao.doDia(amanha)!;
+        expect(dia.descricao, 'Chuva leve');
+        expect(dia.faixaTemperatura, '18–29 °C');
+        expect(dia.resumoChuvaVento, 'Chuva 80% (3,2 mm) · Vento 14 km/h');
+        expect(previsao.doDia(hoje.add(const Duration(days: 9))), isNull);
+        expect(crud.status, StatusServidor.conectado);
+      },
+    );
 
     test(
       'reaproveita a previsão recente em vez de consultar de novo',
@@ -89,7 +98,12 @@ void main() {
       'depois de 10 minutos a previsão guardada vence e é consultada de novo',
       () async {
         var agora = DateTime(2026, 12, 3, 8);
-        final comRelogio = ClimaRepositorio(crud, relogio: () => agora);
+        final comRelogio = ClimaRepositorio(
+          crud,
+          localizador: localizador,
+          relogio: () => agora,
+        );
+        await comRelogio.solicitarLocalizacao();
 
         await comRelogio.previsao();
         agora = agora.add(ClimaRepositorio.validade);
@@ -141,13 +155,47 @@ void main() {
       );
     });
 
+    test('sem permissão de localização não consulta o servidor', () async {
+      final negado = ClimaRepositorio(
+        crud,
+        localizador: _LocalizadorFalso(const LocalizacaoNegada()),
+      );
+      expect(negado.localizacao, isNull);
+
+      await negado.solicitarLocalizacao();
+
+      expect(negado.localizacao, isA<LocalizacaoNegada>());
+      await expectLater(
+        negado.previsao(),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.mensagem,
+            'mensagem',
+            contains('Permita o acesso à localização'),
+          ),
+        ),
+      );
+      expect(servidor.pedidos, isEmpty);
+    });
+
+    test('a previsão guardada vale só para o mesmo local', () async {
+      await clima.previsao();
+      localizador.resultado = const LocalizacaoObtida(-23.55, -46.63);
+      await clima.solicitarLocalizacao();
+
+      expect(clima.recente, isNull);
+      await clima.previsao();
+      expect(servidor.pedidos, hasLength(2));
+      expect(servidor.pedidos.last.url.queryParameters['lat'], '-23.5500');
+    });
+
     test('sem servidor configurado a previsão fica indisponível', () async {
       final local = await PlotterCrud.abrir(
         factory: databaseFactoryFfiNoIsolate,
         caminho: inMemoryDatabasePath,
         popularDadosIniciais: false,
       );
-      final semServidor = ClimaRepositorio(local);
+      final semServidor = ClimaRepositorio(local, localizador: localizador);
       expect(semServidor.disponivel, isFalse);
       await expectLater(semServidor.previsao(), throwsA(isA<ApiException>()));
       await local.fechar();
@@ -173,7 +221,9 @@ void main() {
       ),
     );
 
-    testWidgets('carregando → sucesso com o selo de cada dia', (tester) async {
+    testWidgets('carregando → sucesso, só com informações do clima', (
+      tester,
+    ) async {
       final pendente = Completer<http.Response>();
       servidor.resposta = () => pendente.future;
 
@@ -188,9 +238,11 @@ void main() {
       expect(find.text('Previsão do tempo · Rio Verde'), findsOneWidget);
       expect(find.text('Hoje'), findsOneWidget);
       expect(find.text('Amanhã'), findsOneWidget);
-      expect(find.text('Favorável'), findsOneWidget);
-      expect(find.text('Evitar'), findsOneWidget);
-      expect(find.text('Janela favorável: 06h–12h.'), findsOneWidget);
+      expect(find.text('Clima'), findsOneWidget);
+      expect(find.text('Umidade 68%'), findsNWidgets(2));
+      // Sem avaliação de "favorável/evitar" para aplicar.
+      expect(find.text('Favorável'), findsNothing);
+      expect(find.text('Evitar'), findsNothing);
       expect(find.textContaining('Fonte: OpenWeatherMap'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(textContrastGuideline));
@@ -234,6 +286,45 @@ void main() {
       expect(find.textContaining('Sem conexão com o servidor'), findsOneWidget);
       expect(find.text('Tentar de novo'), findsOneWidget);
       expect(crud.status, StatusServidor.offline);
+    });
+
+    testWidgets('permissão negada → pede de novo e, liberada, mostra o clima', (
+      tester,
+    ) async {
+      localizador.resultado = const LocalizacaoNegada();
+      await clima.solicitarLocalizacao();
+
+      await mostrar(tester);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Permita o acesso à localização para ver o clima de onde você está.',
+        ),
+        findsOneWidget,
+      );
+      expect(servidor.pedidos, isEmpty);
+
+      localizador.resultado = const LocalizacaoObtida(-17.7923, -50.9192);
+      await tester.tap(find.text('Permitir localização'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hoje'), findsOneWidget);
+      expect(servidor.pedidos, hasLength(1));
+    });
+
+    testWidgets('permissão bloqueada de vez → leva aos ajustes do aparelho', (
+      tester,
+    ) async {
+      localizador.resultado = const LocalizacaoNegada(permanente: true);
+      await clima.solicitarLocalizacao();
+
+      await mostrar(tester);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Libere-o nos ajustes'), findsOneWidget);
+
+      await tester.tap(find.text('Abrir ajustes'));
+      await tester.pumpAndSettle();
+      expect(localizador.ajustesAbertos, 1);
     });
 
     testWidgets('ausência de dados → aviso de que não há previsão', (
@@ -284,11 +375,8 @@ void main() {
         find.text('Previsão para ${formatarData(amanha)}'),
         findsOneWidget,
       );
-      expect(find.text('Evitar'), findsOneWidget);
-      expect(
-        find.text('Vento acima de 10 km/h: risco de deriva do produto.'),
-        findsOneWidget,
-      );
+      expect(find.text('Chuva leve · 18–29 °C'), findsOneWidget);
+      expect(find.text('Evitar'), findsNothing);
     });
 
     testWidgets('data além dos 5 dias → aviso de ausência de previsão', (
@@ -355,8 +443,6 @@ Map<String, Object?> _previsaoJson(List<Map<String, Object?>> dias) => {
 
 Map<String, Object?> _diaJson(
   DateTime data, {
-  required bool adequada,
-  required String motivo,
   String descricao = 'Céu limpo',
   String icone = '01d',
   double chuvaMm = 0,
@@ -373,10 +459,24 @@ Map<String, Object?> _diaJson(
     'ventoKmh': 14.4,
     'probChuva': probChuva,
     'chuvaMm': chuvaMm,
-    'pulverizacao': {
-      'adequada': adequada,
-      'motivo': motivo,
-      'horarios': adequada ? ['06:00', '09:00'] : <String>[],
-    },
   };
+}
+
+/// Localização simulada: devolve [resultado] e conta as aberturas dos
+/// ajustes do aparelho.
+class _LocalizadorFalso implements Localizador {
+  _LocalizadorFalso([
+    this.resultado = const LocalizacaoObtida(-17.7923, -50.9192),
+  ]);
+
+  ResultadoLocalizacao resultado;
+  int ajustesAbertos = 0;
+
+  @override
+  Future<ResultadoLocalizacao> obter() async => resultado;
+
+  @override
+  Future<void> abrirAjustes(ResultadoLocalizacao motivo) async {
+    ajustesAbertos++;
+  }
 }

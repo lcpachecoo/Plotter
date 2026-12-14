@@ -3,10 +3,10 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { criarApp } from '../src/app.js';
-import { inserirCargaDeExemplo } from '../src/carga-inicial.js';
+import { adotarDadosSemDono, inserirCargaDeExemplo } from '../src/carga-inicial.js';
 import { ESQUEMA, migrarEsquema, TIPOS_SQL, type Banco } from '../src/db.js';
 import { CATALOGO_INSUMOS } from '../src/insumos/catalogo.js';
-import { bancoEmMemoria, clienteAutenticado, CONFIG_TOKEN } from './apoio.js';
+import { bancoComUsuariosDeTeste, clienteAutenticado, CONFIG_TOKEN } from './apoio.js';
 
 // Testes das funcionalidades novas: criação de conta, catálogo de insumos,
 // pessoas responsáveis e a migração dos tipos de insumo antigos. Seguem o
@@ -16,7 +16,7 @@ let banco: Banco;
 let app: ReturnType<typeof criarApp>;
 
 beforeEach(async () => {
-  banco = await bancoEmMemoria();
+  banco = await bancoComUsuariosDeTeste();
   app = criarApp(banco, { token: CONFIG_TOKEN, limiteLogin: { janelaMs: 60_000, maximo: 3 } });
 });
 
@@ -133,7 +133,7 @@ describe('/responsaveis', () => {
   });
 
   it('a carga de exemplo cadastra os responsáveis dos registros', async () => {
-    await inserirCargaDeExemplo(banco, new Date(2026, 0, 15));
+    await inserirCargaDeExemplo(banco, 1, new Date(2026, 0, 15));
 
     const res = await clienteAutenticado(app).get('/responsaveis').expect(200);
 
@@ -143,14 +143,13 @@ describe('/responsaveis', () => {
 
 describe('migração de um banco da versão anterior', () => {
   it('converte os registros "defensivo" e cadastra os responsáveis', async () => {
-    // Arrange: banco como era até a Etapa 8, com a restrição antiga do tipo
-    // de insumo. As tabelas novas (vazias) são as que o CREATE TABLE IF NOT
-    // EXISTS acrescenta ao iniciar o servidor.
+    // Arrange: banco com a restrição antiga do tipo de insumo.
     const { Pool } = newDb().adapters.createPg();
     const antigo: Banco = new Pool();
     await antigo.query(ESQUEMA.replace(TIPOS_SQL, "'defensivo', 'fertilizante', 'outro'"));
     await antigo.query(`
-      INSERT INTO talhoes (nome, cultura, area_ha, status) VALUES ('T1', 'Soja', 10, 'feito');
+      INSERT INTO usuarios (nome, email, senha_hash) VALUES ('Dona', 'dona@fazenda.com', 'x');
+      INSERT INTO talhoes (usuario_id, nome, cultura, area_ha, status) VALUES (1, 'T1', 'Soja', 10, 'feito');
       INSERT INTO registros (talhao_id, insumo, tipo, data, quantidade, responsavel) VALUES
         (1, 'Fungicida Triazol', 'defensivo', '2026-01-10', '0,5 L/ha', 'João Operador'),
         (1, 'Herbicida', 'defensivo', '2026-01-11', '2 L/ha', ''),
@@ -164,12 +163,48 @@ describe('migração de um banco da versão anterior', () => {
     // Assert
     const { rows: registros } = await antigo.query('SELECT insumo, tipo FROM registros ORDER BY id');
     expect(registros.map((r) => r.tipo)).toEqual(['fungicida', 'herbicida', 'outro', 'fertilizante']);
-    const { rows: pessoas } = await antigo.query('SELECT nome FROM responsaveis ORDER BY nome');
-    expect(pessoas.map((p) => p.nome)).toEqual(['João Operador', 'Maria Gerente']);
+    const { rows: pessoas } = await antigo.query('SELECT usuario_id, nome FROM responsaveis ORDER BY nome');
+    expect(pessoas).toEqual([
+      { usuario_id: 1, nome: 'João Operador' },
+      { usuario_id: 1, nome: 'Maria Gerente' },
+    ]);
     // A restrição nova vale: o tipo antigo não é mais aceito.
     await expect(
       antigo.query(`INSERT INTO registros (talhao_id, insumo, tipo, data, quantidade)
                     VALUES (1, 'X', 'defensivo', '2026-01-14', '1 L/ha')`),
     ).rejects.toThrow();
+  });
+});
+
+describe('migração para uma fazenda por conta', () => {
+  it('acrescenta o dono a um banco antigo e o seed entrega os dados antigos ao usuário de demonstração', async () => {
+    // Arrange: tabelas como eram antes, sem a coluna usuario_id.
+    const { Pool } = newDb().adapters.createPg();
+    const antigo: Banco = new Pool();
+    await antigo.query(`
+      CREATE TABLE usuarios (id SERIAL PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE, senha_hash TEXT NOT NULL);
+      CREATE TABLE talhoes (id SERIAL PRIMARY KEY, nome TEXT NOT NULL, cultura TEXT NOT NULL,
+        area_ha DOUBLE PRECISION NOT NULL, estagio TEXT NOT NULL DEFAULT '', pivo TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL);
+      CREATE TABLE registros (id SERIAL PRIMARY KEY, talhao_id INTEGER NOT NULL REFERENCES talhoes (id),
+        insumo TEXT NOT NULL, tipo TEXT NOT NULL, data DATE NOT NULL, quantidade TEXT NOT NULL,
+        responsavel TEXT NOT NULL DEFAULT '', observacoes TEXT NOT NULL DEFAULT '');
+      CREATE TABLE insumos (id SERIAL PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, UNIQUE (nome, tipo));
+      CREATE TABLE responsaveis (id SERIAL PRIMARY KEY, nome TEXT NOT NULL UNIQUE);
+      INSERT INTO talhoes (nome, cultura, area_ha, status) VALUES ('Antigo', 'Soja', 10, 'feito');
+      INSERT INTO responsaveis (nome) VALUES ('João Operador');
+      INSERT INTO usuarios (nome, email, senha_hash) VALUES ('Demo', 'demo@fazenda.com', 'x');
+    `);
+
+    // Act: a migração que roda ao iniciar o servidor, depois o seed.
+    await migrarEsquema(antigo);
+    const adotados = await adotarDadosSemDono(antigo, 1);
+
+    // Assert
+    expect(adotados).toBe(1);
+    const { rows: talhoes } = await antigo.query('SELECT usuario_id, nome FROM talhoes');
+    expect(talhoes).toEqual([{ usuario_id: 1, nome: 'Antigo' }]);
+    const { rows: pessoas } = await antigo.query('SELECT usuario_id, nome FROM responsaveis');
+    expect(pessoas).toEqual([{ usuario_id: 1, nome: 'João Operador' }]);
   });
 });

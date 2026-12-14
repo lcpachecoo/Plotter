@@ -1,35 +1,42 @@
 import 'dotenv/config';
 
-import { garantirUsuario, inserirCargaDeExemplo, usuarioDoAmbiente } from './carga-inicial.js';
+import { adotarDadosSemDono, garantirUsuario, inserirCargaDeExemplo, usuarioDoAmbiente } from './carga-inicial.js';
 import { carregarConfigBanco, ErroDeConfiguracao } from './config.js';
 import { criarEsquema, criarPool } from './db.js';
 
-// `npm run seed`: cria as tabelas, a carga de exemplo (se o banco estiver
-// vazio) e o usuário de demonstração definido no .env. A lógica fica em
+// `npm run seed`: cria as tabelas, o usuário de demonstração definido no
+// .env e a carga de exemplo na fazenda dele (se ela estiver vazia). A lógica fica em
 // carga-inicial.ts, que tem testes; aqui só a execução pelo terminal.
 
 try {
   const usuario = usuarioDoAmbiente();
+  if (!usuario) {
+    console.error(
+      'Preencha SEED_USUARIO_NOME, SEED_USUARIO_EMAIL e SEED_USUARIO_SENHA no .env: ' +
+        'a carga de exemplo é gravada na fazenda desse usuário.',
+    );
+    process.exit(1);
+  }
+
   const pool = criarPool(carregarConfigBanco());
   await criarEsquema(pool);
 
-  const carga = await inserirCargaDeExemplo(pool);
+  const { situacao, id } = await garantirUsuario(pool, usuario);
+  console.log(
+    situacao === 'criado'
+      ? `Usuário ${usuario.email} criado.`
+      : `Usuário ${usuario.email} já existia; a senha não foi alterada.`,
+  );
+
+  const adotados = await adotarDadosSemDono(pool, id);
+  if (adotados > 0) console.log(`${adotados} talhões sem dono passaram para ${usuario.email}.`);
+
+  const carga = await inserirCargaDeExemplo(pool, id);
   console.log(
     carga
       ? `Inseridos ${carga.talhoes} talhões e ${carga.registros} registros.`
-      : 'O banco já possui talhões; nenhum talhão foi inserido.',
+      : `A fazenda de ${usuario.email} já possui talhões; nenhum talhão foi inserido.`,
   );
-
-  if (!usuario) {
-    console.warn(
-      'Nenhum usuário criado: preencha SEED_USUARIO_NOME, SEED_USUARIO_EMAIL e ' +
-        'SEED_USUARIO_SENHA no .env para criar o acesso de demonstração.',
-    );
-  } else if ((await garantirUsuario(pool, usuario)) === 'criado') {
-    console.log(`Usuário ${usuario.email} criado.`);
-  } else {
-    console.log(`Usuário ${usuario.email} já existia; a senha não foi alterada.`);
-  }
 
   await pool.end();
 } catch (erro) {

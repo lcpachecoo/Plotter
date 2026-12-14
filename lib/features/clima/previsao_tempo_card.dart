@@ -3,6 +3,7 @@ import 'package:plotter/core/api/plotter_api.dart';
 import 'package:plotter/core/modelos/registro.dart';
 import 'package:plotter/core/ui/app_theme.dart';
 import 'package:plotter/features/clima/clima_repositorio.dart';
+import 'package:plotter/features/clima/localizacao.dart';
 import 'package:plotter/features/clima/previsao_tempo.dart';
 
 // ---------------------------------------------------------------------------
@@ -15,9 +16,37 @@ sealed class EstadoPrevisao {
   const EstadoPrevisao();
 }
 
-/// A requisição está em andamento.
+/// A requisição está em andamento. Com [localizando], ainda se espera a
+/// localização do aparelho (e a permissão do usuário).
 class PrevisaoCarregando extends EstadoPrevisao {
-  const PrevisaoCarregando();
+  final bool localizando;
+  const PrevisaoCarregando({this.localizando = false});
+}
+
+/// Sem a localização do aparelho não há clima para mostrar: permissão
+/// negada, GPS desligado ou posição indisponível.
+class PrevisaoSemLocalizacao extends EstadoPrevisao {
+  final ResultadoLocalizacao motivo;
+  const PrevisaoSemLocalizacao(this.motivo);
+
+  /// Só nos ajustes do aparelho dá para resolver.
+  bool get precisaDosAjustes =>
+      motivo is LocalizacaoDesligada ||
+      (motivo is LocalizacaoNegada && (motivo as LocalizacaoNegada).permanente);
+
+  String get mensagem => switch (motivo) {
+    LocalizacaoDesligada() =>
+      'A localização do aparelho está desligada. Ligue-a para ver o clima '
+          'de onde você está.',
+    LocalizacaoNegada(permanente: true) =>
+      'O acesso à localização foi bloqueado. Libere-o nos ajustes do '
+          'aparelho para ver o clima de onde você está.',
+    LocalizacaoNegada() =>
+      'Permita o acesso à localização para ver o clima de onde você está.',
+    _ =>
+      'Não foi possível obter sua localização agora. Tente de novo em '
+          'instantes.',
+  };
 }
 
 /// O servidor devolveu a previsão com ao menos um dia.
@@ -37,8 +66,9 @@ class PrevisaoComErro extends EstadoPrevisao {
   const PrevisaoComErro(this.mensagem);
 }
 
-/// Faz a consulta pelo [ClimaRepositorio] e reconstrói [builder] a cada mudança
-/// de estado. [tentarDeNovo] refaz a consulta depois de um erro.
+/// Obtém a localização e faz a consulta pelo [ClimaRepositorio],
+/// reconstruindo [builder] a cada mudança de estado. [tentarDeNovo] refaz a
+/// consulta depois de um erro ou pede a localização de novo.
 class ConsultaPrevisao extends StatefulWidget {
   final Widget Function(
     BuildContext context,
@@ -55,16 +85,35 @@ class ConsultaPrevisao extends StatefulWidget {
 
 class _ConsultaPrevisaoState extends State<ConsultaPrevisao> {
   EstadoPrevisao _estado = const PrevisaoCarregando();
-  bool _iniciada = false;
+
+  /// Localização usada na última consulta: quando ela muda (permissão dada
+  /// agora, por exemplo), o clima é consultado de novo.
+  ResultadoLocalizacao? _localConsultado;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_iniciada) return;
-    _iniciada = true;
+    // `of` registra a dependência: este método roda de novo quando a
+    // localização muda.
+    final clima = ClimaScope.of(context);
+    final local = clima.localizacao;
+
+    if (local == null) {
+      // Ninguém pediu a localização ainda (normalmente a tela inicial já
+      // pediu): pede depois do quadro atual, fora da construção.
+      if (!clima.localizando) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) clima.solicitarLocalizacao();
+        });
+      }
+      return;
+    }
+    if (identical(local, _localConsultado)) return;
+    _localConsultado = local;
+    if (local is! LocalizacaoObtida) return;
 
     // Previsão recebida há pouco (em outra tela) é exibida na hora.
-    final recente = ClimaScope.of(context).recente;
+    final recente = clima.recente;
     if (recente != null) {
       _estado = _estadoPara(recente);
     } else {
@@ -78,7 +127,7 @@ class _ConsultaPrevisaoState extends State<ConsultaPrevisao> {
       : PrevisaoCarregada(previsao);
 
   Future<void> _consultar() async {
-    final clima = ClimaScope.of(context);
+    final clima = ClimaScope.read(context);
     if (_estado is! PrevisaoCarregando) {
       setState(() => _estado = const PrevisaoCarregando());
     }
@@ -95,17 +144,59 @@ class _ConsultaPrevisaoState extends State<ConsultaPrevisao> {
     setState(() => _estado = novo);
   }
 
+  /// Sem localização: abre os ajustes, se só por lá dá para resolver, e
+  /// pede a localização de novo. Com localização: consulta de novo.
+  Future<void> _tentarDeNovo() async {
+    final clima = ClimaScope.read(context);
+    final local = clima.localizacao;
+    if (local is LocalizacaoObtida) return _consultar();
+
+    if (PrevisaoSemLocalizacao(local ?? const LocalizacaoIndisponivel())
+        .precisaDosAjustes) {
+      await clima.abrirAjustesDeLocalizacao();
+    }
+    await clima.solicitarLocalizacao();
+  }
+
   @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, _estado, _consultar);
+  Widget build(BuildContext context) {
+    final clima = ClimaScope.of(context);
+    final local = clima.localizacao;
+    final EstadoPrevisao estado;
+    if (clima.localizando || local == null) {
+      estado = const PrevisaoCarregando(localizando: true);
+    } else if (local is! LocalizacaoObtida) {
+      estado = PrevisaoSemLocalizacao(local);
+    } else {
+      estado = _estado;
+    }
+    return widget.builder(context, estado, _tentarDeNovo);
+  }
 }
+
+/// Aviso de "sem localização", com a ação que resolve o problema.
+Widget _avisoSemLocalizacao(
+  PrevisaoSemLocalizacao estado,
+  VoidCallback tentarDeNovo,
+) => _Aviso(
+  icone: Icons.location_off_outlined,
+  mensagem: estado.mensagem,
+  rotuloAcao: estado.precisaDosAjustes
+      ? 'Abrir ajustes'
+      : (estado.motivo is LocalizacaoNegada
+            ? 'Permitir localização'
+            : 'Tentar de novo'),
+  onTentarDeNovo: tentarDeNovo,
+);
+
+String _mensagemCarregando(PrevisaoCarregando estado, String padrao) =>
+    estado.localizando ? 'Obtendo sua localização…' : padrao;
 
 // ---------------------------------------------------------------------------
 // Cartão do detalhe do talhão: próximos dias
 // ---------------------------------------------------------------------------
 
-/// "Condições para aplicação": previsão dos próximos dias com a indicação de
-/// quais são favoráveis para pulverizar.
+/// "Clima": previsão dos próximos dias no local onde o usuário está.
 class PrevisaoTempoCard extends StatelessWidget {
   const PrevisaoTempoCard({super.key});
 
@@ -129,8 +220,15 @@ class PrevisaoTempoCard extends StatelessWidget {
               Semantics(
                 liveRegion: true,
                 child: switch (estado) {
-                  PrevisaoCarregando() => const _Carregando(
-                    'Consultando a previsão do tempo…',
+                  PrevisaoCarregando() => _Carregando(
+                    _mensagemCarregando(
+                      estado,
+                      'Consultando a previsão do tempo…',
+                    ),
+                  ),
+                  PrevisaoSemLocalizacao() => _avisoSemLocalizacao(
+                    estado,
+                    tentarDeNovo,
                   ),
                   PrevisaoComErro(:final mensagem) => _Aviso(
                     icone: Icons.cloud_off_outlined,
@@ -140,8 +238,8 @@ class PrevisaoTempoCard extends StatelessWidget {
                   PrevisaoSemDados() => _Aviso(
                     icone: Icons.cloud_queue,
                     mensagem:
-                        'Nenhuma previsão disponível para a localização '
-                        'da fazenda no momento.',
+                        'Nenhuma previsão disponível para a sua '
+                        'localização no momento.',
                     rotuloAcao: 'Consultar de novo',
                     onTentarDeNovo: tentarDeNovo,
                   ),
@@ -181,7 +279,7 @@ class _Cabecalho extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'Condições para aplicação',
+                  'Clima',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -227,7 +325,7 @@ class _LinhaDia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texto = Theme.of(context).textTheme;
-    // Lido como uma frase só: "Amanhã, Chuva leve, 18–29 °C, ... Favorável".
+    // Lido como uma frase só: "Amanhã, Chuva leve, 18–29 °C, Chuva 80%...".
     return MergeSemantics(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,13 +354,10 @@ class _LinhaDia extends StatelessWidget {
                   style: texto.bodyMedium,
                 ),
                 Text(dia.resumoChuvaVento, style: texto.bodySmall),
-                const SizedBox(height: 2),
-                Text(dia.motivo, style: texto.bodySmall),
+                Text('Umidade ${dia.umidade}%', style: texto.bodySmall),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          SeloPulverizacao(adequada: dia.adequada),
         ],
       ),
     );
@@ -289,7 +384,14 @@ class PrevisaoDoDiaCard extends StatelessWidget {
           child: ConsultaPrevisao(
             builder: (context, estado, tentarDeNovo) => switch (estado) {
               PrevisaoCarregando() => _Carregando(
-                'Consultando a previsão para ${formatarData(data)}…',
+                _mensagemCarregando(
+                  estado,
+                  'Consultando a previsão para ${formatarData(data)}…',
+                ),
+              ),
+              PrevisaoSemLocalizacao() => _avisoSemLocalizacao(
+                estado,
+                tentarDeNovo,
               ),
               PrevisaoComErro(:final mensagem) => _Aviso(
                 icone: Icons.cloud_off_outlined,
@@ -353,7 +455,6 @@ class _DiaEscolhido extends StatelessWidget {
                   style: texto.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
-              SeloPulverizacao(adequada: dia.adequada),
             ],
           ),
           const SizedBox(height: 6),
@@ -362,8 +463,7 @@ class _DiaEscolhido extends StatelessWidget {
             style: texto.bodyMedium,
           ),
           Text(dia.resumoChuvaVento, style: texto.bodySmall),
-          const SizedBox(height: 2),
-          Text(dia.motivo, style: texto.bodySmall),
+          Text('Umidade ${dia.umidade}%', style: texto.bodySmall),
         ],
       ),
     );
@@ -373,50 +473,6 @@ class _DiaEscolhido extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Partes comuns
 // ---------------------------------------------------------------------------
-
-/// Selo "Favorável" / "Evitar". Assim como o selo de situação do talhão, usa
-/// cor, ícone e texto juntos, nunca só a cor.
-class SeloPulverizacao extends StatelessWidget {
-  final bool adequada;
-  const SeloPulverizacao({super.key, required this.adequada});
-
-  @override
-  Widget build(BuildContext context) {
-    final cor = adequada ? AppTheme.doneGreen : AppTheme.pendingOrange;
-    final rotulo = adequada ? 'Favorável' : 'Evitar';
-    return Semantics(
-      label: adequada ? 'Favorável para aplicar' : 'Evitar aplicação',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: cor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: cor.withValues(alpha: 0.45)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              adequada ? Icons.check_circle : Icons.do_not_disturb_on_outlined,
-              size: 16,
-              color: cor,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              rotulo,
-              style: TextStyle(
-                color: cor,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _Carregando extends StatelessWidget {
   final String mensagem;

@@ -11,8 +11,10 @@ import type { TalhaoEntrada } from './talhoes/validacao.js';
 
 // Carga de exemplo (`npm run seed`): os mesmos talhões e registros que o
 // aplicativo gravava no SQLite na Etapa 4 (lib/core/dados/mock_data.dart),
-// para que a demonstração não comece com o banco vazio, e o usuário de
-// demonstração (Etapa 8), cujos dados vêm do .env e não do código.
+// para que a demonstração não comece vazia, e o usuário de demonstração
+// (Etapa 8), cujos dados vêm do .env e não do código. Cada conta tem a
+// própria fazenda: a carga de exemplo vai só para o usuário de demonstração;
+// contas criadas pelo aplicativo começam vazias.
 
 const TALHOES: TalhaoEntrada[] = [
   { nome: 'Talhão 01 - Pivô Norte', cultura: 'Soja', areaHa: 42.5, estagio: 'Floração (R2)', pivo: 'Pivô Norte', status: 'pendente' },
@@ -41,16 +43,17 @@ export function diaRelativo(hoje: Date, deslocamento: number): string {
   return `${data.getFullYear()}-${mes}-${dia}`;
 }
 
-// Grava os talhões e registros de exemplo. Só age com o banco sem talhões;
-// devolve `null` quando já havia dados.
+// Grava os talhões e registros de exemplo na fazenda do usuário indicado.
+// Só age se essa conta ainda não tem talhões; devolve `null` quando já tinha.
 export async function inserirCargaDeExemplo(
   banco: Banco,
+  usuarioId: number,
   hoje = new Date(),
 ): Promise<{ talhoes: number; registros: number } | null> {
-  if ((await listarTalhoes(banco)).length > 0) return null;
+  if ((await listarTalhoes(banco, usuarioId)).length > 0) return null;
 
   const ids: number[] = [];
-  for (const talhao of TALHOES) ids.push((await inserirTalhao(banco, talhao)).id);
+  for (const talhao of TALHOES) ids.push((await inserirTalhao(banco, usuarioId, talhao)).id);
   for (const [pos, insumo, tipo, dias, quantidade, responsavel] of REGISTROS) {
     await inserirRegistro(banco, {
       talhaoId: ids[pos], insumo, tipo, data: diaRelativo(hoje, dias), quantidade, responsavel, observacoes: '',
@@ -58,9 +61,28 @@ export async function inserirCargaDeExemplo(
   }
   // Quem aparece como responsável nos registros vira uma pessoa cadastrada.
   for (const nome of new Set(REGISTROS.map(([, , , , , responsavel]) => responsavel).filter(Boolean))) {
-    await banco.query('INSERT INTO responsaveis (nome) VALUES ($1) ON CONFLICT (nome) DO NOTHING', [nome]);
+    await banco.query(
+      'INSERT INTO responsaveis (usuario_id, nome) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [usuarioId, nome],
+    );
   }
   return { talhoes: TALHOES.length, registros: REGISTROS.length };
+}
+
+// Até as contas terem fazendas separadas, todos os talhões eram de todos.
+// Esses dados antigos (sem dono) passam para o usuário de demonstração.
+// Devolve quantos talhões foram transferidos.
+export async function adotarDadosSemDono(banco: Banco, usuarioId: number): Promise<number> {
+  const { rowCount } = await banco.query('UPDATE talhoes SET usuario_id = $1 WHERE usuario_id IS NULL', [usuarioId]);
+  // Nome que a conta já tem não é duplicado: o antigo sem dono é descartado.
+  await banco.query(
+    `DELETE FROM responsaveis
+      WHERE usuario_id IS NULL
+        AND lower(nome) IN (SELECT lower(nome) FROM responsaveis WHERE usuario_id = $1)`,
+    [usuarioId],
+  );
+  await banco.query('UPDATE responsaveis SET usuario_id = $1 WHERE usuario_id IS NULL', [usuarioId]);
+  return rowCount ?? 0;
 }
 
 // Usuário de demonstração definido no .env (SEED_USUARIO_NOME,
@@ -82,9 +104,15 @@ export function usuarioDoAmbiente(
 }
 
 // Cria o usuário se o e-mail ainda não estiver cadastrado. A senha é
-// gravada só como hash.
-export async function garantirUsuario(banco: Banco, dados: UsuarioEntrada): Promise<'criado' | 'existente'> {
-  if (await buscarUsuarioPorEmail(banco, dados.email)) return 'existente';
-  await inserirUsuario(banco, { nome: dados.nome, email: dados.email, senhaHash: await gerarHashSenha(dados.senha) });
-  return 'criado';
+// gravada só como hash. Devolve também o id, dono da carga de exemplo.
+export async function garantirUsuario(
+  banco: Banco,
+  dados: UsuarioEntrada,
+): Promise<{ situacao: 'criado' | 'existente'; id: number }> {
+  const existente = await buscarUsuarioPorEmail(banco, dados.email);
+  if (existente) return { situacao: 'existente', id: existente.id };
+  const criado = await inserirUsuario(banco, {
+    nome: dados.nome, email: dados.email, senhaHash: await gerarHashSenha(dados.senha),
+  });
+  return { situacao: 'criado', id: criado.id };
 }

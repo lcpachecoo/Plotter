@@ -26,7 +26,7 @@ import 'package:plotter/features/registros/adicionar_responsavel_dialog.dart';
 /// cadastradas, com a opção "Adicionar pessoa" no fim da lista.
 ///
 /// Para datas de hoje em diante, mostra a previsão do tempo do dia escolhido
-/// (Etapa 6), ajudando a decidir se é um bom dia para aplicar.
+/// (Etapa 6) no local onde o usuário está.
 ///
 /// Ao salvar, o registro é gravado e a tela devolve `true` para a tela
 /// anterior, que exibe a confirmação.
@@ -431,7 +431,7 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
                           _alterado = true;
                         }),
                       ),
-                      // Etapa 6: condições do tempo para a data escolhida.
+                      // Etapa 6: previsão do tempo para a data escolhida.
                       if (ClimaScope.of(context).disponivel &&
                           _mostrarPrevisao) ...[
                         const SizedBox(height: 12),

@@ -8,7 +8,6 @@ import 'package:plotter/app/plotter_app.dart';
 import 'package:plotter/core/dados/plotter_crud.dart';
 import 'package:plotter/core/dados/preferencias.dart';
 import 'package:plotter/core/modelos/registro.dart';
-import 'package:plotter/core/modelos/talhao.dart';
 import 'package:plotter/core/ui/esqueleto_carregando.dart';
 import 'package:plotter/features/ajustes/ajuda_screen.dart';
 import 'package:plotter/features/autenticacao/cofre_seguro.dart';
@@ -34,26 +33,16 @@ void main() {
   tearDown(() => app.fechar());
 
   group('Dashboard', () {
-    testWidgets('o painel de status filtra a lista e "Limpar" desfaz', (
+    testWidgets('mostra só a lista de talhões ativos, sem o painel acima', (
       tester,
     ) async {
       usarTela(tester);
       await app.abrirConectado(tester);
-      final pendentes = app.crud.talhoes.where(
-        (t) => t.status == TalhaoStatus.pendente,
-      );
 
-      // Act: toca no indicador de pendentes.
-      await tester.tap(find.text('Talhões pendentes'));
-      await tester.pumpAndSettle();
-
-      // Assert
-      expect(find.text('Filtrando por: Pendente'), findsOneWidget);
-      expect(find.byType(TalhaoCard), findsNWidgets(pendentes.length));
-
-      await tester.tap(find.text('Limpar'));
-      await tester.pumpAndSettle();
+      expect(find.text('Talhões ativos'), findsOneWidget);
       expect(find.byType(TalhaoCard), findsNWidgets(app.crud.talhoes.length));
+      expect(find.text('Talhões em dia'), findsNothing);
+      expect(find.text('Talhões pendentes'), findsNothing);
     });
 
     testWidgets(
@@ -265,6 +254,16 @@ void main() {
       await tester.pumpAndSettle();
       final menu = tester.widget<NavigationRail>(find.byType(NavigationRail));
       expect(menu.selectedIndex, HomeTab.relatorios.index);
+      // Relatórios sem "Indicadores gerais" e sem o botão de ajuda.
+      expect(find.text('Distribuição das situações'), findsOneWidget);
+      expect(find.text('Indicadores gerais'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(AppBar, 'Relatórios'),
+          matching: find.byIcon(Icons.help_outline),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('voltar do aparelho: primeiro volta ao Dashboard, depois '

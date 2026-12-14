@@ -55,8 +55,11 @@ export const ESQUEMA = `
     senha_hash TEXT NOT NULL
   );
 
+  -- Cada talhão pertence a uma conta: cada usuário enxerga só a própria
+  -- fazenda. Os registros pertencem à conta pelo talhão.
   CREATE TABLE IF NOT EXISTS talhoes (
-    id      SERIAL PRIMARY KEY,
+    id         SERIAL PRIMARY KEY,
+    usuario_id INTEGER REFERENCES usuarios (id) ON DELETE CASCADE,
     nome    TEXT             NOT NULL,
     cultura TEXT             NOT NULL,
     area_ha DOUBLE PRECISION NOT NULL CHECK (area_ha > 0),
@@ -88,10 +91,13 @@ export const ESQUEMA = `
     UNIQUE (nome, tipo)
   );
 
-  -- Pessoas que podem ser escolhidas como responsáveis por uma aplicação.
+  -- Pessoas que podem ser escolhidas como responsáveis por uma aplicação,
+  -- também separadas por conta. O nome único por conta fica no índice
+  -- criado pela migração.
   CREATE TABLE IF NOT EXISTS responsaveis (
-    id   SERIAL PRIMARY KEY,
-    nome TEXT NOT NULL UNIQUE
+    id         SERIAL PRIMARY KEY,
+    usuario_id INTEGER REFERENCES usuarios (id) ON DELETE CASCADE,
+    nome       TEXT NOT NULL
   );
 `;
 
@@ -116,11 +122,25 @@ const MIGRACAO = `
   ALTER TABLE registros
     ADD CONSTRAINT registros_tipo_check CHECK (tipo IN (${TIPOS_SQL}));
 
-  -- 2. Quem já aparecia como responsável em algum registro vira uma pessoa
-  --    cadastrada.
-  INSERT INTO responsaveis (nome)
-    SELECT DISTINCT responsavel FROM registros WHERE responsavel <> ''
-    ON CONFLICT (nome) DO NOTHING;
+  -- 2. Uma fazenda por conta: talhões e responsáveis ganham o dono. Os que
+  --    já existiam ficam sem dono até o "npm run seed" entregá-los ao
+  --    usuário de demonstração (ver carga-inicial.ts).
+  ALTER TABLE talhoes ADD COLUMN IF NOT EXISTS usuario_id INTEGER
+    REFERENCES usuarios (id) ON DELETE CASCADE;
+  CREATE INDEX IF NOT EXISTS idx_talhoes_usuario ON talhoes (usuario_id);
+  ALTER TABLE responsaveis ADD COLUMN IF NOT EXISTS usuario_id INTEGER
+    REFERENCES usuarios (id) ON DELETE CASCADE;
+  ALTER TABLE responsaveis DROP CONSTRAINT IF EXISTS responsaveis_nome_key;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_responsaveis_usuario_nome
+    ON responsaveis (usuario_id, nome);
+
+  -- 3. Quem já aparecia como responsável em algum registro vira uma pessoa
+  --    cadastrada na conta dona do talhão.
+  INSERT INTO responsaveis (usuario_id, nome)
+    SELECT DISTINCT t.usuario_id, r.responsavel
+      FROM registros r JOIN talhoes t ON t.id = r.talhao_id
+     WHERE r.responsavel <> '' AND t.usuario_id IS NOT NULL
+    ON CONFLICT DO NOTHING;
 `;
 
 // Comando que grava o catálogo de insumos. Os valores vão como parâmetros

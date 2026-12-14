@@ -4,9 +4,11 @@ import { HttpError } from '../erros.js';
 //
 // O aplicativo não fala direto com o OpenWeatherMap: ele chama
 // GET /clima/previsao nesta API, que consulta o serviço externo com a chave
-// guardada no .env do servidor e devolve só o que o app precisa, já com a
-// avaliação das condições para pulverização. Assim a chave não fica no app
-// nem no repositório.
+// guardada no .env do servidor e devolve só o que o app precisa (resumo do
+// tempo por dia). Assim a chave não fica no app nem no repositório.
+//
+// As coordenadas vêm do aparelho (localização atual de quem usa o app). Sem
+// elas, valem as do .env (FAZENDA_LAT e FAZENDA_LON), se definidas.
 //
 // Endpoint usado: "5 day / 3 hour forecast" (plano gratuito)
 //   GET https://api.openweathermap.org/data/2.5/forecast
@@ -24,17 +26,10 @@ const VALIDADE_CACHE_PADRAO_MS = 30 * 60 * 1000;
 
 const DIAS_PREVISTOS = 5;
 
-// Condições consideradas adequadas para pulverizar em cada intervalo de 3
-// horas (recomendações usuais de tecnologia de aplicação).
-export const LIMITES_PULVERIZACAO = {
-  ventoMaxKmh: 10, // acima disso, risco de deriva do produto
-  temperaturaMaxC: 30, // acima disso, o produto evapora antes de agir
-  umidadeMinPct: 50, // abaixo disso, evaporação e deriva
-  probChuvaMaxPct: 50, // chuva logo após a aplicação lava o produto
-  chuvaMaxMm: 0.5, // chuva prevista no intervalo
-  horaInicio: 6, // só o período diurno é avaliado (06h às 18h)
-  horaFim: 18,
-} as const;
+// Coordenadas arredondadas para a chave do cache (~1 km): quem consulta do
+// mesmo lugar aproveita a mesma previsão.
+const CASAS_CACHE = 2;
+const MAXIMO_LOCAIS_EM_CACHE = 200;
 
 export interface ConfigClima {
   apiKey?: string;
@@ -47,15 +42,8 @@ export interface ConfigClima {
 
 // --- Formato devolvido ao aplicativo ----------------------------------------
 
-export interface Pulverizacao {
-  adequada: boolean;
-  motivo: string;
-  // Início (hora local, "HH:MM") de cada intervalo de 3 h favorável.
-  horarios: string[];
-}
-
 export interface PrevisaoDia {
-  data: string; // aaaa-mm-dd, no fuso da fazenda
+  data: string; // aaaa-mm-dd, no fuso do local consultado
   descricao: string;
   icone: string; // código do ícone do OpenWeatherMap (ex.: "10d")
   tempMin: number; // °C
@@ -64,7 +52,6 @@ export interface PrevisaoDia {
   ventoKmh: number; // maior velocidade média prevista no dia
   probChuva: number; // %, maior probabilidade prevista no dia
   chuvaMm: number; // total previsto no dia
-  pulverizacao: Pulverizacao;
 }
 
 export interface Previsao {
@@ -103,9 +90,19 @@ export function configClimaDoAmbiente(env: NodeJS.ProcessEnv = process.env): Con
   };
 }
 
+export interface Coordenadas {
+  latitude: number;
+  longitude: number;
+}
+
+export function coordenadasValidas(latitude: number, longitude: number): boolean {
+  return Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+    Number.isFinite(longitude) && Math.abs(longitude) <= 180;
+}
+
 export class ServicoClima {
-  private cache?: { previsao: Previsao; expiraEm: number };
-  private emAndamento?: Promise<Previsao>;
+  private readonly cache = new Map<string, { previsao: Previsao; expiraEm: number }>();
+  private readonly emAndamento = new Map<string, Promise<Previsao>>();
 
   constructor(
     private readonly config: ConfigClima = {},
@@ -113,32 +110,43 @@ export class ServicoClima {
     private readonly agora: () => number = () => Date.now(),
   ) {}
 
-  // Chave e coordenadas válidas definidas no .env.
+  // Chave do OpenWeatherMap definida no .env.
   get configurado(): boolean {
-    const { apiKey, latitude, longitude } = this.config;
-    return (
-      !!apiKey &&
-      latitude !== undefined && Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
-      longitude !== undefined && Number.isFinite(longitude) && Math.abs(longitude) <= 180
-    );
+    return !!this.config.apiKey;
   }
 
-  async previsao(): Promise<Previsao> {
+  // Coordenadas padrão do .env, usadas quando o app não envia as dele.
+  private get padrao(): Coordenadas | undefined {
+    const { latitude, longitude } = this.config;
+    if (latitude === undefined || longitude === undefined) return undefined;
+    return coordenadasValidas(latitude, longitude) ? { latitude, longitude } : undefined;
+  }
+
+  async previsao(local?: Coordenadas): Promise<Previsao> {
     if (!this.configurado) {
       throw new HttpError(503, 'A previsão do tempo ainda não foi configurada no servidor.');
     }
-    if (this.cache && this.agora() < this.cache.expiraEm) return this.cache.previsao;
+    const coordenadas = local ?? this.padrao;
+    if (!coordenadas) {
+      throw new HttpError(400, 'Informe a localização (latitude e longitude) para consultar o clima.');
+    }
+
+    const chave = `${coordenadas.latitude.toFixed(CASAS_CACHE)},${coordenadas.longitude.toFixed(CASAS_CACHE)}`;
+    const guardada = this.cache.get(chave);
+    if (guardada && this.agora() < guardada.expiraEm) return guardada.previsao;
 
     // Pedidos simultâneos (ex.: duas telas abertas) aproveitam a mesma
     // consulta ao serviço externo.
-    this.emAndamento ??= this.consultar().finally(() => {
-      this.emAndamento = undefined;
-    });
-    return this.emAndamento;
+    let pedido = this.emAndamento.get(chave);
+    if (!pedido) {
+      pedido = this.consultar(chave, coordenadas).finally(() => this.emAndamento.delete(chave));
+      this.emAndamento.set(chave, pedido);
+    }
+    return pedido;
   }
 
-  private async consultar(): Promise<Previsao> {
-    const { apiKey, latitude, longitude } = this.config as Required<ConfigClima>;
+  private async consultar(chave: string, { latitude, longitude }: Coordenadas): Promise<Previsao> {
+    const apiKey = this.config.apiKey!;
     const base = (this.config.baseUrl ?? URL_PADRAO_OPENWEATHER).replace(/\/+$/, '');
     const url = new URL(`${base}/forecast`);
     url.search = new URLSearchParams({
@@ -162,10 +170,14 @@ export class ServicoClima {
     }
 
     const previsao = resumirPrevisao(dados, latitude, longitude, new Date(this.agora()));
-    this.cache = {
+    // O cache não cresce sem limite: ao lotar, sai o local mais antigo.
+    if (this.cache.size >= MAXIMO_LOCAIS_EM_CACHE && !this.cache.has(chave)) {
+      this.cache.delete(this.cache.keys().next().value!);
+    }
+    this.cache.set(chave, {
       previsao,
       expiraEm: this.agora() + (this.config.validadeCacheMs ?? VALIDADE_CACHE_PADRAO_MS),
-    };
+    });
     return previsao;
   }
 }
@@ -206,7 +218,7 @@ function traduzirFalha(erro: unknown): HttpError {
 }
 
 // Converte a resposta do OpenWeatherMap (40 intervalos de 3 horas) em um
-// resumo por dia, no fuso horário da fazenda.
+// resumo por dia, no fuso horário do local consultado.
 export function resumirPrevisao(
   dados: unknown,
   latitude: number,
@@ -236,7 +248,7 @@ export function resumirPrevisao(
 
   return {
     fonte: 'OpenWeatherMap',
-    local: resposta.city?.name?.trim() || 'Fazenda',
+    local: resposta.city?.name?.trim() || 'Sua localização',
     latitude,
     longitude,
     atualizadoEm: agora.toISOString(),
@@ -245,17 +257,6 @@ export function resumirPrevisao(
 }
 
 type PeriodoLocal = PeriodoOpenWeather & { hora: number; minuto: number };
-type Restricao = 'chuva' | 'vento' | 'calor' | 'arSeco';
-
-const MOTIVOS: Record<Restricao, string> = {
-  chuva: 'Chuva prevista durante o dia: o produto pode ser lavado.',
-  vento: `Vento acima de ${LIMITES_PULVERIZACAO.ventoMaxKmh} km/h: risco de deriva do produto.`,
-  calor: `Temperatura acima de ${LIMITES_PULVERIZACAO.temperaturaMaxC} °C: o produto evapora antes de agir.`,
-  arSeco: `Umidade do ar abaixo de ${LIMITES_PULVERIZACAO.umidadeMinPct}%: risco de evaporação e deriva.`,
-};
-// Em caso de empate, a restrição mais grave é a informada.
-const PRIORIDADE: Restricao[] = ['chuva', 'vento', 'calor', 'arSeco'];
-
 function resumirDia(data: string, periodos: PeriodoLocal[]): PrevisaoDia {
   // Descrição e ícone do intervalo mais próximo do meio-dia.
   const referencia = periodos.reduce((melhor, p) =>
@@ -273,69 +274,7 @@ function resumirDia(data: string, periodos: PeriodoLocal[]): PrevisaoDia {
     ventoKmh: arredondar(Math.max(...periodos.map(ventoKmh))),
     probChuva: Math.round(Math.max(...periodos.map((p) => (p.pop ?? 0) * 100))),
     chuvaMm: arredondar(periodos.reduce((soma, p) => soma + chuvaMm(p), 0)),
-    pulverizacao: avaliarPulverizacao(periodos),
   };
-}
-
-function avaliarPulverizacao(periodos: PeriodoLocal[]): Pulverizacao {
-  const { horaInicio, horaFim } = LIMITES_PULVERIZACAO;
-  const diurnos = periodos.filter((p) => p.hora >= horaInicio && p.hora < horaFim);
-  if (diurnos.length === 0) {
-    return {
-      adequada: false,
-      motivo: 'Não há previsão para o período diurno deste dia.',
-      horarios: [],
-    };
-  }
-
-  const avaliados = diurnos.map((p) => ({ periodo: p, restricoes: restricoes(p) }));
-  const favoraveis = avaliados.filter((a) => a.restricoes.length === 0).map((a) => a.periodo);
-
-  if (favoraveis.length > 0) {
-    const janelas = agruparJanelas(favoraveis);
-    return {
-      adequada: true,
-      motivo: `${janelas.length > 1 ? 'Janelas favoráveis' : 'Janela favorável'}: ${juntar(janelas)}.`,
-      horarios: favoraveis.map((p) => horario(p.hora, p.minuto)),
-    };
-  }
-
-  // Nenhum horário bom: informa a restrição que aparece em mais intervalos.
-  const contagem = new Map<Restricao, number>();
-  for (const { restricoes: lista } of avaliados) {
-    for (const r of lista) contagem.set(r, (contagem.get(r) ?? 0) + 1);
-  }
-  const principal = PRIORIDADE.reduce((melhor, r) =>
-    (contagem.get(r) ?? 0) > (contagem.get(melhor) ?? 0) ? r : melhor,
-  );
-  return { adequada: false, motivo: MOTIVOS[principal], horarios: [] };
-}
-
-function restricoes(p: PeriodoOpenWeather): Restricao[] {
-  const limites = LIMITES_PULVERIZACAO;
-  const lista: Restricao[] = [];
-  if (chuvaMm(p) >= limites.chuvaMaxMm || (p.pop ?? 0) * 100 >= limites.probChuvaMaxPct) {
-    lista.push('chuva');
-  }
-  if (ventoKmh(p) > limites.ventoMaxKmh) lista.push('vento');
-  if (p.main.temp > limites.temperaturaMaxC) lista.push('calor');
-  if (p.main.humidity < limites.umidadeMinPct) lista.push('arSeco');
-  return lista;
-}
-
-// Intervalos favoráveis consecutivos viram uma janela só: 06h, 09h → "06h–12h".
-function agruparJanelas(periodos: PeriodoLocal[]): string[] {
-  const TRES_HORAS = 3 * 60 * 60;
-  const janelas: { inicio: PeriodoLocal; fim: PeriodoLocal }[] = [];
-  for (const p of periodos) {
-    const ultima = janelas.at(-1);
-    if (ultima && p.dt - ultima.fim.dt === TRES_HORAS) ultima.fim = p;
-    else janelas.push({ inicio: p, fim: p });
-  }
-  return janelas.map(({ inicio, fim }) => {
-    const fimHora = (fim.hora + 3) % 24;
-    return `${hora(inicio.hora, inicio.minuto)}–${hora(fimHora, fim.minuto)}`;
-  });
 }
 
 function periodoValido(item: unknown): item is PeriodoOpenWeather {
@@ -356,11 +295,6 @@ const ventoKmh = (p: PeriodoOpenWeather) => p.wind.speed * 3.6;
 const chuvaMm = (p: PeriodoOpenWeather) => p.rain?.['3h'] ?? 0;
 const media = (valores: number[]) => valores.reduce((a, b) => a + b, 0) / valores.length;
 const arredondar = (valor: number) => Math.round(valor * 10) / 10;
-const doisDigitos = (n: number) => String(n).padStart(2, '0');
-const horario = (h: number, m: number) => `${doisDigitos(h)}:${doisDigitos(m)}`;
-const hora = (h: number, m: number) => (m === 0 ? `${doisDigitos(h)}h` : horario(h, m));
-const juntar = (itens: string[]) =>
-  itens.length <= 1 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}`;
 
 function numero(texto: string | undefined): number | undefined {
   if (texto === undefined || texto.trim() === '') return undefined;
