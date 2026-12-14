@@ -25,14 +25,14 @@ const TALHOES: TalhaoEntrada[] = [
 
 // [posição do talhão, insumo, tipo, dias a partir de hoje, quantidade, responsável]
 const REGISTROS: [number, string, RegistroEntrada['tipo'], number, string, string][] = [
-  [1, 'Ureia 45%', 'fertilizante', -3, '180 kg/ha', 'João Operador'],
-  [2, 'Inseticida Lambda', 'inseticida', -9, '0.3 L/ha', 'Maria Gerente'],
-  [0, 'Fungicida Triazol', 'fungicida', -11, '0.5 L/ha', 'João Operador'],
-  [3, 'Regulador Mepiquat', 'regulador', -17, '0.6 L/ha', 'Maria Gerente'],
-  [0, 'Inseticida', 'inseticida', 2, '0.4 L/ha', ''],
-  [1, 'Herbicida', 'herbicida', 10, '2 L/ha', ''],
-  [2, 'Fungicida', 'fungicida', 4, '0.5 L/ha', ''],
-  [3, 'Desfolhante', 'outro', 15, '1.5 L/ha', ''],
+  [1, 'Ureia 45%', 'fertilizante', -3, '180000 mL/ha', 'João Operador'],
+  [2, 'Inseticida Lambda', 'inseticida', -9, '300 mL/ha', 'Maria Gerente'],
+  [0, 'Fungicida Triazol', 'fungicida', -11, '500 mL/ha', 'João Operador'],
+  [3, 'Regulador Mepiquat', 'regulador', -17, '600 mL/ha', 'Maria Gerente'],
+  [0, 'Inseticida', 'inseticida', 2, '400 mL/ha', ''],
+  [1, 'Herbicida', 'herbicida', 10, '2000 mL/ha', ''],
+  [2, 'Fungicida', 'fungicida', 4, '500 mL/ha', ''],
+  [3, 'Desfolhante', 'outro', 15, '1500 mL/ha', ''],
 ];
 
 export function diaRelativo(hoje: Date, deslocamento: number): string {

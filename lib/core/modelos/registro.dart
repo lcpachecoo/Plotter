@@ -1,27 +1,24 @@
 /// Tipo do insumo aplicado. O [codigo] é o valor gravado no banco e trocado
 /// com a API; o [label] é o nome mostrado na tela.
 enum TipoInsumo {
-  herbicida('herbicida', 'Herbicida', 'L/ha'),
-  inseticida('inseticida', 'Inseticida', 'L/ha'),
-  fungicida('fungicida', 'Fungicida', 'L/ha'),
-  acaricida('acaricida', 'Acaricida', 'L/ha'),
-  nematicida('nematicida', 'Nematicida', 'L/ha'),
-  adjuvante('adjuvante', 'Adjuvante', 'mL/ha'),
-  fertilizante('fertilizante', 'Fertilizante de solo', 'kg/ha'),
-  fertilizanteFoliar('fertilizante_foliar', 'Fertilizante foliar', 'L/ha'),
-  corretivo('corretivo', 'Corretivo de solo', 't/ha'),
-  biologico('biologico', 'Inoculante / biológico', 'mL/ha'),
-  tratamentoSementes('tratamento_sementes', 'Tratamento de sementes', 'mL/ha'),
-  regulador('regulador', 'Regulador de crescimento', 'L/ha'),
-  outro('outro', 'Outro', 'L/ha');
+  herbicida('herbicida', 'Herbicida'),
+  inseticida('inseticida', 'Inseticida'),
+  fungicida('fungicida', 'Fungicida'),
+  acaricida('acaricida', 'Acaricida'),
+  nematicida('nematicida', 'Nematicida'),
+  adjuvante('adjuvante', 'Adjuvante'),
+  fertilizante('fertilizante', 'Fertilizante de solo'),
+  fertilizanteFoliar('fertilizante_foliar', 'Fertilizante foliar'),
+  corretivo('corretivo', 'Corretivo de solo'),
+  biologico('biologico', 'Inoculante / biológico'),
+  tratamentoSementes('tratamento_sementes', 'Tratamento de sementes'),
+  regulador('regulador', 'Regulador de crescimento'),
+  outro('outro', 'Outro');
 
-  const TipoInsumo(this.codigo, this.label, this.unidadeSugerida);
+  const TipoInsumo(this.codigo, this.label);
 
   final String codigo;
   final String label;
-
-  /// Unidade que já vem escolhida no formulário ao selecionar o tipo.
-  final String unidadeSugerida;
 
   /// Converte o código vindo do banco ou da API. Códigos desconhecidos
   /// (como o antigo "defensivo", anterior à lista completa) viram [outro].

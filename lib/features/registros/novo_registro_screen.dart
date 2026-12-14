@@ -4,6 +4,7 @@ import 'package:plotter/core/api/plotter_api.dart';
 import 'package:plotter/core/dados/plotter_crud.dart';
 import 'package:plotter/core/modelos/registro.dart';
 import 'package:plotter/core/modelos/talhao.dart';
+import 'package:plotter/core/texto.dart';
 import 'package:plotter/core/ui/app_feedback.dart';
 import 'package:plotter/core/ui/app_text_field.dart';
 import 'package:plotter/core/ui/app_theme.dart';
@@ -21,8 +22,8 @@ import 'package:plotter/features/registros/adicionar_responsavel_dialog.dart';
 /// - Sem nenhum dos dois (aberto pelo Histórico), o usuário escolhe o talhão.
 ///
 /// O campo "Insumo aplicado" sugere, enquanto o usuário digita, os insumos do
-/// catálogo do tipo escolhido. A dose aceita só números e vírgula, e a
-/// unidade é escolhida ao lado. O responsável é escolhido entre as pessoas
+/// catálogo do tipo escolhido. A dose aceita só números e vírgula e é
+/// sempre em mL/ha. O responsável é escolhido entre as pessoas
 /// cadastradas, com a opção "Adicionar pessoa" no fim da lista.
 ///
 /// Para datas de hoje em diante, mostra a previsão do tempo do dia escolhido
@@ -36,14 +37,8 @@ class NovoRegistroScreen extends StatefulWidget {
 
   const NovoRegistroScreen({super.key, this.talhao, this.registro});
 
-  /// Unidades oferecidas para a dose.
-  static const List<String> unidades = [
-    'L/ha',
-    'mL/ha',
-    'kg/ha',
-    'g/ha',
-    't/ha',
-  ];
+  /// Única unidade da dose.
+  static const String unidadeDose = 'mL/ha';
 
   @override
   State<NovoRegistroScreen> createState() => _NovoRegistroScreenState();
@@ -57,7 +52,9 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
   late final _insumoController = TextEditingController(
     text: widget.registro?.insumo ?? '',
   );
-  late final _doseController = TextEditingController(text: _doseSalva.dose);
+  late final _doseController = TextEditingController(
+    text: doseEmMl(widget.registro?.quantidade ?? '') ?? '',
+  );
   late final _observacoesController = TextEditingController(
     text: widget.registro?.observacoes ?? '',
   );
@@ -67,11 +64,6 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
   final _observacoesFocus = FocusNode();
 
   late TipoInsumo? _tipo = widget.registro?.tipo;
-  late String _unidade = _doseSalva.unidade ?? _tipo?.unidadeSugerida ?? 'L/ha';
-
-  /// `true` depois que o usuário escolhe a unidade: trocar o tipo não muda
-  /// mais a unidade sozinho.
-  bool _unidadeEscolhida = false;
 
   late String? _responsavel = (widget.registro?.responsavel ?? '').isEmpty
       ? null
@@ -88,10 +80,14 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
 
   bool get _isEdicao => widget.registro != null;
 
-  /// Dose e unidade do registro em edição ("0,5 L/ha" → "0,5" e "L/ha").
-  late final ({String dose, String? unidade}) _doseSalva = separarDose(
-    widget.registro?.quantidade ?? '',
-  );
+  /// Dose antiga em unidade desconhecida (ex.: "2 sc/ha"), que não dá para
+  /// converter em mL/ha: aparece como referência para o usuário redigitar.
+  late final String? _doseAnterior = () {
+    final quantidade = widget.registro?.quantidade ?? '';
+    return quantidade.isNotEmpty && doseEmMl(quantidade) == null
+        ? quantidade
+        : null;
+  }();
 
   /// A previsão do tempo só interessa para aplicações de hoje em diante.
   bool get _mostrarPrevisao {
@@ -120,11 +116,10 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
   Iterable<String> _sugestoes(String digitado) {
     final tipo = _tipo;
     if (tipo == null) return const [];
-    final busca = semAcento(digitado.trim().toLowerCase());
-    return PlotterCrudScope.read(context)
-        .insumosDoTipo(tipo)
-        .map((insumo) => insumo.nome)
-        .where((nome) => semAcento(nome.toLowerCase()).contains(busca));
+    return filtrarOpcoes(
+      PlotterCrudScope.read(context).insumosDoTipo(tipo).map((i) => i.nome),
+      digitado,
+    );
   }
 
   Future<void> _escolherResponsavel(String? valor) async {
@@ -160,7 +155,7 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
       insumo: _insumoController.text.trim(),
       tipo: _tipo!,
       data: _data!,
-      quantidade: '${_doseController.text} $_unidade',
+      quantidade: '${_doseController.text} ${NovoRegistroScreen.unidadeDose}',
       responsavel: _responsavel!,
       observacoes: _observacoesController.text.trim(),
     );
@@ -221,11 +216,6 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
     if (responsavel != null && !nomes.contains(responsavel)) {
       nomes.add(responsavel);
     }
-    // Unidade antiga fora da lista (ex.: "sc/ha") também continua visível.
-    final unidades = [
-      ...NovoRegistroScreen.unidades,
-      if (!NovoRegistroScreen.unidades.contains(_unidade)) _unidade,
-    ];
 
     return PopScope(
       canPop: !_alterado && !_salvando,
@@ -327,9 +317,6 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
                           if (value == null) return;
                           setState(() {
                             _tipo = value;
-                            if (!_unidadeEscolhida) {
-                              _unidade = value.unidadeSugerida;
-                            }
                             _alterado = true;
                           });
                           AppFeedback.anunciar(
@@ -368,60 +355,26 @@ class _NovoRegistroScreenState extends State<NovoRegistroScreen> {
                             ),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: AppTextField(
-                              label: 'Dose',
-                              hint: 'Ex.: 0,5',
-                              ajuda: 'Só números e vírgula',
-                              icon: Icons.straighten,
-                              controller: _doseController,
-                              focusNode: _doseFocus,
-                              obrigatorio: true,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              inputFormatters: [FormatadorDeDose()],
-                              onChanged: _marcarAlterado,
-                              onSubmitted: (_) =>
-                                  _observacoesFocus.requestFocus(),
-                              validator: validarDose,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: DropdownButtonFormField<String>(
-                              key: ValueKey('unidade-$_unidade'),
-                              initialValue: _unidade,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Unidade *',
-                              ),
-                              itemHeight: 56,
-                              items: unidades
-                                  .map(
-                                    (u) => DropdownMenuItem(
-                                      value: u,
-                                      child: Text(u),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (value) {
-                                if (value == null) return;
-                                setState(() {
-                                  _unidade = value;
-                                  _unidadeEscolhida = true;
-                                  _alterado = true;
-                                });
-                              },
-                            ),
-                          ),
-                        ],
+                      AppTextField(
+                        label: 'Dose (mL/ha)',
+                        hint: 'Ex.: 500',
+                        ajuda: _doseAnterior == null
+                            ? 'Em mililitros por hectare. Só números e vírgula'
+                            : 'Dose anterior: $_doseAnterior. Informe em mL/ha',
+                        icon: Icons.straighten,
+                        controller: _doseController,
+                        focusNode: _doseFocus,
+                        obrigatorio: true,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [FormatadorDeDose()],
+                        suffix: const SufixoUnidade(
+                          NovoRegistroScreen.unidadeDose,
+                        ),
+                        onChanged: _marcarAlterado,
+                        onSubmitted: (_) => _observacoesFocus.requestFocus(),
+                        validator: validarDose,
                       ),
                       const SizedBox(height: 16),
                       _CampoData(
@@ -559,6 +512,30 @@ String? validarDose(String? valor) {
   return null;
 }
 
+/// Dose gravada convertida para mL/ha, no formato do campo ("0,5 L/ha" →
+/// "500"; "250 mL/ha" → "250"; "12" → "12"). Unidades de massa usam a
+/// conversão direta 1 kg = 1 L ("180 kg/ha" → "180000"). Devolve `null`
+/// para unidades desconhecidas.
+String? doseEmMl(String quantidade) {
+  const fatores = {
+    'ml/ha': 1.0,
+    'l/ha': 1000.0,
+    'g/ha': 1.0,
+    'kg/ha': 1000.0,
+    't/ha': 1000000.0,
+  };
+  final (:dose, :unidade) = separarDose(quantidade);
+  if (dose.isEmpty) return quantidade.trim().isEmpty ? '' : null;
+  final fator = unidade == null ? 1.0 : fatores[unidade.toLowerCase()];
+  final valor = double.tryParse(dose.replaceAll(',', '.'));
+  if (fator == null || valor == null) return null;
+  final ml = (valor * fator * 100).round() / 100;
+  final texto = ml == ml.roundToDouble()
+      ? ml.round().toString()
+      : ml.toString();
+  return texto.replaceAll('.', ',');
+}
+
 /// Separa a quantidade gravada em dose e unidade: "0,5 L/ha" → ("0,5",
 /// "L/ha"). Registros antigos com ponto ("0.5 L/ha") passam a usar vírgula.
 /// Sem número no começo, a dose fica vazia para o usuário preencher.
@@ -570,19 +547,6 @@ String? validarDose(String? valor) {
     dose: partes.group(1)!.replaceAll('.', ','),
     unidade: unidade.isEmpty ? null : unidade,
   );
-}
-
-/// Remove os acentos mais comuns do português, para a busca encontrar
-/// "calcario" ao procurar "Calcário".
-String semAcento(String texto) {
-  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
-  const para = 'aaaaaeeeeiiiiooooouuuuc';
-  final saida = StringBuffer();
-  for (final letra in texto.split('')) {
-    final i = de.indexOf(letra);
-    saida.write(i < 0 ? letra : para[i]);
-  }
-  return saida.toString();
 }
 
 /// Campo de data construído sobre `FormField`, para que participe da

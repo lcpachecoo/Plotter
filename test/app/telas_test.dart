@@ -100,13 +100,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NovoRegistroScreen), findsOneWidget);
 
-      // Tipo: a lista tem todos os tipos; ao escolher, a unidade sugerida
-      // aparece sozinha.
+      // Tipo: a lista tem todos os tipos. A dose é sempre em mL/ha.
       await tester.tap(find.byType(DropdownButtonFormField<TipoInsumo>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Fungicida').last);
       await tester.pumpAndSettle();
-      expect(find.text('L/ha'), findsOneWidget);
+      expect(find.text('mL/ha'), findsOneWidget);
 
       // Insumo: digitar parte do nome, sem acento, mostra as opções do tipo.
       await tester.enterText(_campo('Insumo aplicado *'), 'azox');
@@ -116,9 +115,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Dose: letras são ignoradas e o ponto vira vírgula.
-      await tester.enterText(_campo('Dose *'), '0.5');
-      await tester.enterText(_campo('Dose *'), '0,5abc');
-      expect(_texto(tester, 'Dose *'), '0,5');
+      await tester.enterText(_campo('Dose (mL/ha) *'), '0.5');
+      await tester.enterText(_campo('Dose (mL/ha) *'), '0,5abc');
+      expect(_texto(tester, 'Dose (mL/ha) *'), '0,5');
 
       await tester.ensureVisible(find.text('Toque para escolher'));
       await tester.pumpAndSettle();
@@ -146,7 +145,7 @@ void main() {
         (r) => r.insumo == 'Azoxistrobina',
       );
       expect(salvo.tipo, TipoInsumo.fungicida);
-      expect(salvo.quantidade, '0,5 L/ha');
+      expect(salvo.quantidade, '0,5 mL/ha');
       expect(salvo.responsavel, 'João Operador');
     });
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plotter/core/dados/database_helper.dart';
 import 'package:plotter/core/modelos/registro.dart';
+import 'package:plotter/core/texto.dart';
 import 'package:plotter/features/registros/novo_registro_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -30,6 +31,16 @@ void main() {
       expect(validarDose('0'), 'A dose deve ser maior que zero');
       expect(validarDose('0,5'), isNull);
       expect(validarDose('180'), isNull);
+    });
+
+    test('dose antiga vira mL/ha quando dá para converter', () {
+      expect(doseEmMl('0,5 L/ha'), '500');
+      expect(doseEmMl('1.25 L/ha'), '1250');
+      expect(doseEmMl('250 mL/ha'), '250');
+      expect(doseEmMl('12'), '12');
+      expect(doseEmMl(''), '');
+      expect(doseEmMl('180 kg/ha'), '180000', reason: '1 kg = 1 L');
+      expect(doseEmMl('2 sc/ha'), isNull, reason: 'unidade desconhecida');
     });
 
     test('separa a quantidade gravada em dose e unidade', () {

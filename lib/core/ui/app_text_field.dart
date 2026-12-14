@@ -96,3 +96,22 @@ class AppTextField extends StatelessWidget {
     );
   }
 }
+
+/// Unidade fixa mostrada no fim de um campo numérico ("mL/ha", "ha"), para
+/// deixar claro em que unidade o valor é digitado.
+class SufixoUnidade extends StatelessWidget {
+  final String unidade;
+  const SufixoUnidade(this.unidade, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 16),
+      child: Align(
+        alignment: Alignment.centerRight,
+        widthFactor: 1,
+        child: Text(unidade, style: Theme.of(context).textTheme.bodyLarge),
+      ),
+    );
+  }
+}

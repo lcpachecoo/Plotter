@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:plotter/core/api/plotter_api.dart';
 import 'package:plotter/core/dados/plotter_crud.dart';
+import 'package:plotter/core/modelos/culturas.dart';
 import 'package:plotter/core/modelos/talhao.dart';
+import 'package:plotter/core/texto.dart';
 import 'package:plotter/core/ui/app_feedback.dart';
 import 'package:plotter/core/ui/app_text_field.dart';
 import 'package:plotter/core/ui/app_theme.dart';
@@ -33,7 +36,7 @@ class _CadastroTalhaoScreenState extends State<CadastroTalhaoScreen> {
     text: widget.talhao?.cultura ?? '',
   );
   late final _areaController = TextEditingController(
-    text: widget.talhao != null ? widget.talhao!.areaHa.toString() : '',
+    text: widget.talhao != null ? formatarHectares(widget.talhao!.areaHa) : '',
   );
   late final _estagioController = TextEditingController(
     text: widget.talhao?.estagio ?? '',
@@ -184,28 +187,46 @@ class _CadastroTalhaoScreenState extends State<CadastroTalhaoScreen> {
                             : null,
                       ),
                       const SizedBox(height: 16),
-                      AppTextField(
-                        label: 'Cultura plantada',
-                        hint: 'Ex.: Soja',
-                        icon: Icons.eco_outlined,
-                        controller: _culturaController,
+                      // Sugestões das culturas do Brasil enquanto digita.
+                      // Também aceita uma cultura que não está na lista.
+                      Autocomplete<String>(
+                        textEditingController: _culturaController,
                         focusNode: _culturaFocus,
-                        obrigatorio: true,
-                        onChanged: _marcarAlterado,
-                        onSubmitted: (_) => _areaFocus.requestFocus(),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'Informe a cultura plantada'
-                            : null,
+                        optionsBuilder: (valor) =>
+                            filtrarOpcoes(culturasDoBrasil, valor.text),
+                        onSelected: (cultura) {
+                          _marcarAlterado(cultura);
+                          _areaFocus.requestFocus();
+                        },
+                        fieldViewBuilder: (context, controller, focus, _) =>
+                            AppTextField(
+                              label: 'Cultura plantada',
+                              hint: 'Digite para ver as opções',
+                              ajuda: 'Escolha da lista ou digite outra cultura',
+                              icon: Icons.eco_outlined,
+                              controller: controller,
+                              focusNode: focus,
+                              obrigatorio: true,
+                              onChanged: _marcarAlterado,
+                              onSubmitted: (_) => _areaFocus.requestFocus(),
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Informe a cultura plantada'
+                                  : null,
+                            ),
                       ),
                       const SizedBox(height: 16),
                       AppTextField(
-                        label: 'Área',
-                        hint: 'Ex.: 42.5',
-                        ajuda: 'Em hectares, use ponto para decimais',
+                        label: 'Área (ha)',
+                        hint: 'Ex.: 42,5',
+                        ajuda: 'Em hectares. Só números e vírgula',
                         icon: Icons.straighten,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        suffix: const SufixoUnidade('ha'),
                         controller: _areaController,
                         focusNode: _areaFocus,
                         obrigatorio: true,
@@ -217,7 +238,7 @@ class _CadastroTalhaoScreenState extends State<CadastroTalhaoScreen> {
                           }
                           final valor = double.tryParse(v.replaceAll(',', '.'));
                           if (valor == null || valor <= 0) {
-                            return 'Informe um número maior que zero (ex.: 42.5)';
+                            return 'Informe um número maior que zero (ex.: 42,5)';
                           }
                           return null;
                         },
@@ -306,4 +327,12 @@ class _CadastroTalhaoScreenState extends State<CadastroTalhaoScreen> {
       ),
     );
   }
+}
+
+/// Área no formato do campo: "42,5", "30" (sem ",0").
+String formatarHectares(double area) {
+  final texto = area == area.roundToDouble()
+      ? area.round().toString()
+      : area.toString();
+  return texto.replaceAll('.', ',');
 }
